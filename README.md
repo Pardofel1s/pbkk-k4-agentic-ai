@@ -325,6 +325,35 @@ Mencoba API chat (login, token, `POST /api/chat-ai`): lihat [`docs/api-chat-ai.m
 
 > Path folder yang mengandung apostrof (mis. `Adinata's`) **dan** folder berawalan angka (mis. `5th Semester`) bikin Pest error `InvalidTestClassName`. Clone ke path biasa saja.
 
+## Secure & Reactive AI Chat Hub (Pertemuan 12)
+
+Workspace `/agent` memakai sesi login Breeze. Komponen `agent.session-sidebar` menampilkan sesi milik pengguna aktif. Saat sesi dipilih, sidebar mengirim event `agent-session-selected`. Komponen `agent.chat` menerima event dengan `#[On]`, memeriksa kepemilikan sesi, lalu menampilkan riwayat secara berurutan. Saat sesi baru dibuat, ID aktif yang reaktif memperbarui sidebar.
+
+```mermaid
+flowchart LR
+    Login["Login Breeze"] --> Chat["agent.chat"]
+    Sidebar["agent.session-sidebar"] -->|"agent-session-selected"| Chat
+    Chat -->|"ID sesi aktif"| Sidebar
+    Chat -->|"wire:submit dan wire:loading"| Send["Simpan prompt dan antrekan respons"]
+    Send -->|"Prompt dan jawaban tersimpan"| DB[("ChatMessage")]
+    DB -->|"wire:poll selama proses berjalan"| Chat
+```
+
+Untuk demo W12, ikuti instalasi lokal di atas dan siapkan database MySQL kosong, misalnya `jejaksa_w12`. Gunakan akun MySQL lokal yang punya akses ke database tersebut dan pastikan ekstensi PHP `pdo_mysql` aktif. Atur `.env` sebelum menjalankan migrasi:
+
+```dotenv
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=jejaksa_w12
+DB_USERNAME=jejaksa
+DB_PASSWORD=
+```
+
+Isi `DB_PASSWORD` dan `ADMIN_PASSWORD` sesuai lingkungan lokal. Jalankan `php artisan config:clear` dan `php artisan migrate --seed`. Jalankan server web, Vite, serta queue worker sesuai panduan setup, lalu masuk sebagai analyst dan buka `/agent`. Buat dua sesi dan pilih kembali sesi pertama untuk menunjukkan bahwa riwayat dimuat dari MySQL. Setup desktop tetap memakai SQLite secara bawaan.
+
+![Workspace Jejaksa dengan sidebar sesi dan riwayat chat berisi data contoh](docs/workspace-w12.png)
+
 ## Alur kerja Git
 
 - **Tidak boleh commit langsung ke `main`** (diproteksi). Semua lewat Pull Request.
