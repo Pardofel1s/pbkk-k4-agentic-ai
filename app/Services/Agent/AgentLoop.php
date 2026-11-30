@@ -39,6 +39,16 @@ class AgentLoop
      */
     public function run(ChatSession $session, ToolContext $context): ChatMessage
     {
+        if (config('demo.enabled')) {
+            $model = array_key_exists($session->model_llm, config('demo.models'))
+                ? $session->model_llm
+                : config('demo.default_model');
+
+            $reply = $this->llm->chat($this->history($session), ['model' => $model, 'tools' => false]);
+
+            return $this->say($session, $reply->content ?: 'Model tidak memberi jawaban.');
+        }
+
         $messages = [
             ['role' => 'system', 'content' => $this->systemPrompt($context)],
             ...$this->history($session),
