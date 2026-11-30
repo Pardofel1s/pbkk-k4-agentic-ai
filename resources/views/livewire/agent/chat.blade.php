@@ -4,6 +4,7 @@ use App\Models\ChatSession;
 use App\Models\Scan;
 use App\Models\Target;
 use App\Services\Agent\StartAgentTurn;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -19,8 +20,12 @@ new #[Layout('layouts.app')] class extends Component
 
     public string $prompt = '';
 
+    public string $newSessionModel = '';
+
     public function mount(): void
     {
+        $this->newSessionModel = config('demo.default_model');
+
         // Default to the newest verified target the user can scan.
         $this->targetId = (int) $this->scannableTargets()->value('id');
         $this->sessionId = (int) ($this->sessions()->value('id') ?: 0) ?: null;
@@ -38,8 +43,15 @@ new #[Layout('layouts.app')] class extends Component
     {
         $this->authorize('create', ChatSession::class);
 
+        $model = config('llm.model');
+        if (config('demo.enabled')) {
+            $model = $this->validate([
+                'newSessionModel' => ['required', Rule::in(array_keys(config('demo.models')))],
+            ])['newSessionModel'];
+        }
+
         $this->sessionId = auth()->user()->chatSessions()->create([
-            'model_llm' => config('llm.model'),
+            'model_llm' => $model,
         ])->id;
         $this->prompt = '';
     }
@@ -104,17 +116,40 @@ new #[Layout('layouts.app')] class extends Component
     <div class="page-head">
         <div>
             <h1 class="page-title">Asisten AI</h1>
-            <p class="page-description">Prompt dikirim ke {{ config('llm.model') }}. Agent memanggil tool DAST pada target berizin.</p>
+            @if(config('demo.enabled'))
+                <p class="page-description">Pilih model Senopati saat membuat sesi chat.</p>
+            @else
+                <p class="page-description">Prompt dikirim ke {{ config('llm.model') }}. Agent memanggil tool DAST pada target berizin.</p>
+            @endif
         </div>
         @can('create', App\Models\ChatSession::class)
-            <button wire:click="startSession" wire:loading.attr="disabled" type="button" class="btn-primary">
-                <x-jejaksa.icon name="plus" size="17" />Sesi baru
-            </button>
+            <div class="flex flex-wrap items-center gap-3">
+                @if(config('demo.enabled'))
+                    <div>
+                        <label for="agent-demo-model" class="sr-only">Model sesi baru</label>
+                        <select id="agent-demo-model" wire:model="newSessionModel">
+                            @foreach(config('demo.models') as $id => $label)
+                                <option value="{{ $id }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        @error('newSessionModel')
+                            <p role="alert" class="text-xs">{{ $message }}</p>
+                        @enderror
+                    </div>
+                @endif
+                <button wire:click="startSession" wire:loading.attr="disabled" type="button" class="btn-primary">
+                    <x-jejaksa.icon name="plus" size="17" />Sesi baru
+                </button>
+            </div>
         @endcan
     </div>
 
     <div class="rounded-lg border border-teal-700 bg-teal-950/30 p-3 text-xs text-teal-100 mb-6">
-        Terhubung ke LLM dan tool DAST sungguhan. Hanya target berstatus <strong>verified</strong> yang bisa diuji.
+        @if(config('demo.enabled'))
+            Mode presentasi: chat Senopati dan riwayat sesi. Tool pemindaian nonaktif.
+        @else
+            Terhubung ke LLM dan tool DAST sungguhan. Hanya target berstatus <strong>verified</strong> yang bisa diuji.
+        @endif
     </div>
 
     @error('prompt')

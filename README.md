@@ -339,7 +339,7 @@ flowchart LR
     DB -->|"wire:poll selama proses berjalan"| Chat
 ```
 
-Untuk demo W12, ikuti instalasi lokal di atas dan siapkan database MySQL kosong, misalnya `jejaksa_w12`. Gunakan akun MySQL lokal yang punya akses ke database tersebut dan pastikan ekstensi PHP `pdo_mysql` aktif. Atur `.env` sebelum menjalankan migrasi:
+Untuk demo W11 dan W12, jalankan proyek dari checkout ini dan siapkan database MySQL lokal kosong, misalnya `jejaksa_w12`. Aktifkan ekstensi PHP `pdo_mysql` dan buat akun MySQL yang punya akses ke database tersebut. Setelah memasang dependensi dan membuat application key, lengkapi `.env` lokal:
 
 ```dotenv
 DB_CONNECTION=mysql
@@ -348,9 +348,24 @@ DB_PORT=3306
 DB_DATABASE=jejaksa_w12
 DB_USERNAME=jejaksa
 DB_PASSWORD=
+JEJAKSA_DEMO=true
+DEMO_ANALYST_PASSWORD=
+ADMIN_PASSWORD=
+OLLAMA_ENABLED=false
+LLM_MODEL=qwen3.5:35b
+LLM_API_KEY=
 ```
 
-Isi `DB_PASSWORD` dan `ADMIN_PASSWORD` sesuai lingkungan lokal. Jalankan `php artisan config:clear` dan `php artisan migrate --seed`. Jalankan server web, Vite, serta queue worker sesuai panduan setup, lalu masuk sebagai analyst dan buka `/agent`. Buat dua sesi dan pilih kembali sesi pertama untuk menunjukkan bahwa riwayat dimuat dari MySQL. Setup desktop tetap memakai SQLite secara bawaan.
+Isi password database, admin dan analyst, serta key dan URL Senopati milik tim. Lalu jalankan:
+
+```bash
+php artisan config:clear
+php artisan migrate --seed --seeder=PresentationDemoSeeder
+```
+
+Jalankan server web, Vite, dan queue worker sesuai panduan setup. Login sebagai `analyst-demo@example.test` dengan `DEMO_ANALYST_PASSWORD`, baik lewat Breeze untuk W12 maupun lewat `POST /api/login` untuk W11. Seeder boleh dijalankan ulang dan tidak menggandakan data contoh. Sesi **Contoh W12 (data seed)** berisi percakapan contoh untuk memperagakan riwayat.
+
+Di `/agent`, pilih model lalu klik **Sesi baru**. Pilihannya Qwen 3.5 35B (default), Qwen 3.5 9B, dan Qwen 3 14B. Pilihan tersimpan per sesi. Gunakan sesi baru untuk memperagakan balasan Senopati langsung, lalu pindah dan buka kembali sesi untuk menunjukkan riwayat MySQL. Mode presentasi tersedia di lingkungan lokal dan menjalankan chat tanpa tool pemindaian. Setup desktop tetap memakai SQLite secara bawaan.
 
 ![Workspace Jejaksa dengan sidebar sesi dan riwayat chat berisi data contoh](docs/workspace-w12.png)
 

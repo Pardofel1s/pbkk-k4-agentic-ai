@@ -14,7 +14,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(ToolRegistry::class, fn ($app) => new ToolRegistry(
-            array_map(fn (string $tool) => $app->make($tool), config('llm.tools'))
+            array_map(fn (string $tool) => $app->make($tool), config('demo.enabled') ? [] : config('llm.tools'))
         ));
     }
 
