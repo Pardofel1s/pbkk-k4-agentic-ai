@@ -6,10 +6,13 @@ use App\Models\Target;
 use App\Services\Agent\StartAgentTurn;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Volt\Component;
 
 new #[Layout('layouts.app')] class extends Component
 {
+    #[Locked]
     public ?int $sessionId = null;
 
     public int $targetId = 0;
@@ -21,6 +24,14 @@ new #[Layout('layouts.app')] class extends Component
         // Default to the newest verified target the user can scan.
         $this->targetId = (int) $this->scannableTargets()->value('id');
         $this->sessionId = (int) ($this->sessions()->value('id') ?: 0) ?: null;
+    }
+
+    #[On('agent-session-selected')]
+    public function selectSession(int $sessionId): void
+    {
+        abort_unless($this->sessions()->whereKey($sessionId)->exists(), 404);
+
+        $this->sessionId = $sessionId;
     }
 
     public function startSession(): void
@@ -54,7 +65,6 @@ new #[Layout('layouts.app')] class extends Component
         $session = $this->currentSession();
 
         return [
-            'sessions' => $this->sessions()->get(),
             'targets' => $this->scannableTargets()->get(),
             'session' => $session,
             'messages' => $session
@@ -112,18 +122,7 @@ new #[Layout('layouts.app')] class extends Component
     @enderror
 
     <div class="grid gap-5 lg:grid-cols-[260px_1fr]">
-        <aside class="panel p-3">
-            <h2 class="px-3 py-3 text-xs font-semibold muted">SESI SAYA</h2>
-            @forelse($sessions as $item)
-                <button type="button" wire:click="$set('sessionId', {{ $item->id }})"
-                    class="mb-2 block w-full rounded-lg border p-3 text-left {{ $sessionId === $item->id ? 'border-teal-700 bg-teal-950/40' : 'border-transparent hover:border-slate-600' }}">
-                    <p class="truncate text-sm">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
-                    <p class="mt-1 text-[10px] muted">{{ $item->created_at?->diffForHumans() }}</p>
-                </button>
-            @empty
-                <p class="px-3 text-xs muted">Belum ada sesi.</p>
-            @endforelse
-        </aside>
+        <livewire:agent.session-sidebar :session-id="$sessionId" />
 
         <section class="panel min-w-0">
             @if($session === null)

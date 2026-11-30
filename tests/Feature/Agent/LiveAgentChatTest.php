@@ -92,3 +92,31 @@ it('is reachable only by users who may chat', function () {
     $this->actingAs(User::factory()->create()->assignRole('client'));
     Volt::test('agent.chat')->call('startSession')->assertForbidden();
 });
+
+it('switches the chat to the selected session from the sidebar event', function () {
+    $user = analyst();
+    $first = $user->chatSessions()->create(['model_llm' => 'qwen3:14b']);
+    $first->chatMessages()->create(['role' => 'user', 'isi' => 'Prompt sesi pertama']);
+    $first->chatMessages()->create(['role' => 'assistant', 'isi' => 'Jawaban sesi pertama']);
+    $latest = $user->chatSessions()->create(['model_llm' => 'qwen3:14b']);
+    $latest->chatMessages()->create(['role' => 'assistant', 'isi' => 'Jawaban sesi terbaru']);
+
+    $this->actingAs($user);
+
+    Volt::test('agent.chat')
+        ->assertSee('Jawaban sesi terbaru')
+        ->dispatch('agent-session-selected', sessionId: $first->id)
+        ->assertSet('sessionId', $first->id)
+        ->assertSeeInOrder(['Prompt sesi pertama', 'Jawaban sesi pertama'])
+        ->assertDontSee('Jawaban sesi terbaru');
+});
+
+it('rejects another user session id from the sidebar event', function () {
+    $otherSession = analyst()->chatSessions()->create(['model_llm' => 'qwen3:14b']);
+
+    $this->actingAs(analyst());
+
+    Volt::test('agent.chat')
+        ->dispatch('agent-session-selected', sessionId: $otherSession->id)
+        ->assertNotFound();
+});
