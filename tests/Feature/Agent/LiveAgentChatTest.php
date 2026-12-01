@@ -120,3 +120,27 @@ it('rejects another user session id from the sidebar event', function () {
         ->dispatch('agent-session-selected', sessionId: $otherSession->id)
         ->assertNotFound();
 });
+
+it('shows user code as text in the code panel for the selected session', function () {
+    $user = analyst();
+    $plain = $user->chatSessions()->create(['model_llm' => 'qwen3:14b']);
+    $code = $user->chatSessions()->create(['model_llm' => 'qwen3:14b']);
+    $code->chatMessages()->create([
+        'role' => 'user',
+        'isi' => "Contoh:\n```html\n<p>Halo</p>\n```\n~~~text\nBaris kedua\n~~~",
+    ]);
+    $code->chatMessages()->create([
+        'role' => 'assistant',
+        'isi' => "```php\necho 'contoh';\n```",
+    ]);
+
+    $this->actingAs($user);
+
+    Volt::test('agent.chat')
+        ->assertSee('Kode dari Anda')
+        ->assertSeeHtml('<code>&lt;p&gt;Halo&lt;/p&gt;')
+        ->assertSeeHtml('<code>Baris kedua')
+        ->assertDontSeeHtml("<code>echo 'contoh';")
+        ->dispatch('agent-session-selected', sessionId: $plain->id)
+        ->assertDontSeeHtml('<code>&lt;p&gt;Halo&lt;/p&gt;');
+});

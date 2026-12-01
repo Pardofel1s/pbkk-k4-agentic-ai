@@ -1,11 +1,16 @@
 <?php
 
+use App\Models\ChatMessage;
 use App\Models\ChatSession;
 use App\Models\Scan;
 use App\Models\Target;
 use App\Services\Agent\StartAgentTurn;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use League\CommonMark\Environment\Environment;
+use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
+use League\CommonMark\Extension\CommonMark\Node\Block\FencedCode;
+use League\CommonMark\Parser\MarkdownParser;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -75,15 +80,45 @@ new #[Layout('layouts.app')] class extends Component
     public function with(): array
     {
         $session = $this->currentSession();
+        $messages = $session
+            ? $session->chatMessages()->with(['toolCalls.tool'])->oldest('id')->get()
+            : collect();
 
         return [
             'targets' => $this->scannableTargets()->get(),
             'session' => $session,
-            'messages' => $session
-                ? $session->chatMessages()->with(['toolCalls.tool'])->oldest('id')->get()
-                : collect(),
+            'messages' => $messages,
+            'codeBlocks' => $this->codeBlocks($messages),
             'busy' => $session ? StartAgentTurn::isBusy($session) : false,
         ];
+    }
+
+    /**
+     * @param  iterable<ChatMessage>  $messages
+     * @return list<array{language: string, code: string}>
+     */
+    private function codeBlocks(iterable $messages): array
+    {
+        $blocks = [];
+        $parser = null;
+
+        foreach ($messages as $message) {
+            if ($message->role !== 'user' || (! str_contains($message->isi, '```') && ! str_contains($message->isi, '~~~'))) {
+                continue;
+            }
+
+            $parser ??= new MarkdownParser((new Environment)->addExtension(new CommonMarkCoreExtension));
+            foreach ($parser->parse($message->isi)->iterator() as $node) {
+                if ($node instanceof FencedCode) {
+                    $blocks[] = [
+                        'language' => ($node->getInfoWords()[0] ?? '') ?: 'Teks',
+                        'code' => $node->getLiteral(),
+                    ];
+                }
+            }
+        }
+
+        return $blocks;
     }
 
     private function sessions()
@@ -156,7 +191,7 @@ new #[Layout('layouts.app')] class extends Component
         <div role="alert" class="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/30 p-3 text-sm text-amber-200">{{ $message }}</div>
     @enderror
 
-    <div class="grid gap-5 lg:grid-cols-[260px_1fr]">
+    <div class="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_minmax(240px,0.65fr)]">
         <livewire:agent.session-sidebar :session-id="$sessionId" />
 
         <section class="panel min-w-0">
@@ -222,5 +257,21 @@ new #[Layout('layouts.app')] class extends Component
                 </form>
             @endif
         </section>
+
+        <aside aria-labelledby="chat-code-heading" class="panel min-w-0 self-start lg:col-start-2 xl:col-start-auto">
+            <div class="panel-heading">
+                <h2 id="chat-code-heading" class="text-sm font-semibold">Kode dari Anda</h2>
+            </div>
+            <div class="space-y-3 p-4">
+                @forelse($codeBlocks as $block)
+                    <figure class="min-w-0 overflow-hidden rounded-lg border border-slate-700 bg-slate-900/60">
+                        <figcaption class="break-words border-b border-slate-700 px-3 py-2 text-xs text-teal-200">{{ $block['language'] }}</figcaption>
+                        <pre tabindex="0" class="max-h-80 overflow-auto p-3 text-xs text-slate-200"><code>{{ $block['code'] }}</code></pre>
+                    </figure>
+                @empty
+                    <p class="text-xs muted">Kirim blok kode Markdown dengan tiga backtick untuk menampilkannya di sini.</p>
+                @endforelse
+            </div>
+        </aside>
     </div>
 </div>
