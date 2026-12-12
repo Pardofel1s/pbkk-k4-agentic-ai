@@ -46,7 +46,7 @@
             @can('targets.verify')
                 Target yang Anda buat sebagai admin langsung terverifikasi.
             @else
-                Target baru berstatus <strong>menunggu verifikasi</strong>. Setelah admin memverifikasi izin pengujian, target dikunci dan analyst bisa mulai memindai.
+                Target baru berstatus <strong>menunggu verifikasi</strong>. Setelah admin memverifikasi izin pengujian, target dikunci dan pemilik target yang punya izin scan bisa mulai memindai.
             @endcan
         </div>
     </aside>

@@ -6,9 +6,9 @@ use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Livewire\Volt\Volt;
 
-function analyst(): User
+function agentClient(): User
 {
-    return User::factory()->create()->assignRole('analyst');
+    return User::factory()->create()->assignRole('client')->givePermissionTo('scans.run', 'chat.use');
 }
 
 function demoTarget(): Target
@@ -44,7 +44,7 @@ function fakeAgentConversation(): void
 }
 
 it('runs a full live agent turn: prompt, tool call, answer', function () {
-    $user = analyst();
+    $user = agentClient();
     $target = demoTarget();
     fakeAgentConversation();
 
@@ -66,7 +66,7 @@ it('runs a full live agent turn: prompt, tool call, answer', function () {
 });
 
 it('renders agent markdown but strips raw html from the llm', function () {
-    $user = analyst();
+    $user = agentClient();
     demoTarget();
     $session = $user->chatSessions()->create(['model_llm' => 'qwen3:14b']);
     $session->chatMessages()->create([
@@ -86,7 +86,7 @@ it('renders agent markdown but strips raw html from the llm', function () {
 it('is reachable only by users who may chat', function () {
     demoTarget();
 
-    $this->actingAs(analyst());
+    $this->actingAs(agentClient());
     Volt::test('agent.chat')->call('startSession')->assertOk();
 
     $this->actingAs(User::factory()->create()->assignRole('client'));
@@ -94,7 +94,7 @@ it('is reachable only by users who may chat', function () {
 });
 
 it('switches the chat to the selected session from the sidebar event', function () {
-    $user = analyst();
+    $user = agentClient();
     $first = $user->chatSessions()->create(['model_llm' => 'qwen3:14b']);
     $first->chatMessages()->create(['role' => 'user', 'isi' => 'Prompt sesi pertama']);
     $first->chatMessages()->create(['role' => 'assistant', 'isi' => 'Jawaban sesi pertama']);
@@ -112,17 +112,36 @@ it('switches the chat to the selected session from the sidebar event', function 
 });
 
 it('rejects another user session id from the sidebar event', function () {
-    $otherSession = analyst()->chatSessions()->create(['model_llm' => 'qwen3:14b']);
+    $otherSession = agentClient()->chatSessions()->create(['model_llm' => 'qwen3:14b']);
 
-    $this->actingAs(analyst());
+    $this->actingAs(agentClient());
 
     Volt::test('agent.chat')
         ->dispatch('agent-session-selected', sessionId: $otherSession->id)
         ->assertNotFound();
 });
 
+it('lists only owned targets and rejects a foreign target even if sent directly', function () {
+    $client = agentClient();
+    $own = demoTarget($client);
+    $foreign = demoTarget();
+    $foreign->update(['nama' => 'Target milik akun lain']);
+    $this->actingAs($client);
+    Http::fake();
+
+    Volt::test('agent.chat')
+        ->assertSet('targetId', $own->id)
+        ->assertDontSee($foreign->nama)
+        ->call('startSession')
+        ->set('targetId', $foreign->id)
+        ->set('prompt', 'Cek header')
+        ->call('send')->assertForbidden();
+
+    Http::assertNothingSent();
+});
+
 it('shows user code as text in the code panel for the selected session', function () {
-    $user = analyst();
+    $user = agentClient();
     $plain = $user->chatSessions()->create(['model_llm' => 'qwen3:14b']);
     $code = $user->chatSessions()->create(['model_llm' => 'qwen3:14b']);
     $code->chatMessages()->create([

@@ -54,7 +54,7 @@
                 <section class="panel">
                     <div class="panel-heading">
                         <h2 class="text-sm font-semibold">Bukti (output tool)</h2>
-                        @can('targets.view-any')<a class="text-link" href="{{ route('executions.show', $item->scan) }}" wire:navigate>Jejak tool ↗</a>@endcan
+                        @can('view', $item->scan)<a class="text-link" href="{{ route('executions.show', $item->scan) }}" wire:navigate>Jejak tool ↗</a>@endcan
                     </div>
                     <pre class="p-6 text-teal-100">{{ $item->proof }}</pre>
                 </section>

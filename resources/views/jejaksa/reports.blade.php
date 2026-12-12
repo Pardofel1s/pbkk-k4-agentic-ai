@@ -30,7 +30,7 @@
                             <td><a class="text-link" href="{{ route('reports.show', $report) }}" wire:navigate>Buka →</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="5"><div class="empty"><h3>Belum ada laporan</h3><p>Laporan dibuat analyst dari scan yang sudah selesai.</p></div></td></tr>
+                        <tr><td colspan="5"><div class="empty"><h3>Belum ada laporan</h3><p>Laporan dibuat pemilik target dari scan yang sudah selesai.</p></div></td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -45,7 +45,7 @@
             <p class="page-description">Laporan #{{ $item->id }} · Versi {{ $item->versi }} · {{ $item->generated_at->translatedFormat('d M Y, H:i') }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            @can('update', $scan)
+            @can('create', [App\Models\Report::class, $scan])
                 <button wire:loading.attr="disabled" type="button" class="btn-secondary" wire:click="generateReport">Buat versi baru</button>
             @endcan
             @can('create', [App\Models\Comment::class, $item])
@@ -64,7 +64,7 @@
                 <h2 class="mt-3 text-3xl font-semibold tracking-tight">{{ $scan->target->nama }}</h2>
                 <p class="mt-3 text-sm muted">{{ $scan->target->base_url }}</p>
                 <div class="mt-8 grid gap-6 border-y border-slate-700 py-6 text-sm sm:grid-cols-3">
-                    <div><p class="text-xs muted">Profil scan</p><p class="mt-2">{{ $scan->scanProfile->nama }}</p></div>
+                    <div><p class="text-xs muted">Profil scan</p><p class="mt-2">{{ $scan->scanProfile?->nama ?? 'Tidak tersedia' }}</p></div>
                     <div><p class="text-xs muted">Jumlah temuan</p><p class="mt-2">{{ $findings->count() }} temuan</p></div>
                     <div><p class="text-xs muted">Scan sumber</p><a href="{{ route('scans.show', $scan) }}" class="text-link mt-2 inline-block" wire:navigate>#{{ $scan->id }} ↗</a></div>
                 </div>

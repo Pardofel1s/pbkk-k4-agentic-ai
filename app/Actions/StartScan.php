@@ -17,18 +17,19 @@ class StartScan
      * Queue a scan of a verified target with a scan profile; RunScan runs its tools.
      * A re-test ($retestOf) reuses the profile and test account of the scan it checks.
      */
-    public function handle(User $analyst, Target $target, int $profileId, ?int $accountId = null, ?Scan $retestOf = null): Scan
+    public function handle(User $user, Target $target, int $profileId, ?int $accountId = null, ?Scan $retestOf = null): Scan
     {
-        Gate::forUser($analyst)->authorize('create', [Scan::class, $target]);
+        Gate::forUser($user)->authorize('create', [Scan::class, $target]);
 
         if ($retestOf !== null && $retestOf->target_id !== $target->id) {
             throw ValidationException::withMessages(['scan' => 'Scan yang di-retest bukan milik target ini.']);
         }
 
+        abort_unless(ScanProfile::query()->visibleTo($user)->whereKey($profileId)->exists(), 403);
+
         validator(
             ['profile' => $profileId, 'account' => $accountId],
             [
-                'profile' => ['required', Rule::exists(ScanProfile::class, 'id')],
                 'account' => ['nullable', Rule::exists('target_test_accounts', 'id')->where('target_id', $target->id)],
             ],
             ['account.exists' => 'Akun uji bukan milik target ini.'],
@@ -42,7 +43,7 @@ class StartScan
             'progress' => 0,
         ]);
 
-        RunScan::dispatch($scan->id, $analyst->id);
+        RunScan::dispatch($scan->id, $user->id);
 
         return $scan;
     }

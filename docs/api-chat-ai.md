@@ -9,14 +9,14 @@ Semua endpoint di bawah prefix `/api`. Body dan respon berupa JSON (kirim header
 ```bash
 curl -X POST http://localhost:8000/api/login \
   -H "Accept: application/json" -H "Content-Type: application/json" \
-  -d '{"email": "analyst@example.com", "password": "password"}'
+  -d '{"email": "client@example.com", "password": "password"}'
 ```
 
 ```json
 { "status": "success", "data": { "token": "1|abc...", "token_type": "Bearer" } }
 ```
 
-Akun dev (`analyst@example.com`, `client@example.com`, password `password`) tersedia setelah `php artisan db:seed`.
+Akun dev (`client@example.com`, password `password`) tersedia setelah `php artisan db:seed`.
 Salah kredensial: `401` `{"status": "error", "message": "Email atau password salah."}`.
 
 ## 2. Chat: kirim prompt ke LLM
@@ -76,7 +76,7 @@ Setelah `php artisan db:seed` dan `php artisan serve`, di terminal lain:
 
 ```powershell
 $h = @{ Accept = 'application/json' }
-$login = Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/login -Headers $h -ContentType 'application/json' -Body '{"email":"analyst@example.com","password":"password"}'
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/login -Headers $h -ContentType 'application/json' -Body '{"email":"client@example.com","password":"password"}'
 $h.Authorization = "Bearer $($login.data.token)"
 Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/chat-ai -Headers $h -ContentType 'application/json' -TimeoutSec 180 -Body '{"prompt":"Jelaskan middleware!"}' | ConvertTo-Json -Depth 5
 ```

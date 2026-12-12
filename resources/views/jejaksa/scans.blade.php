@@ -39,7 +39,7 @@
                     <h1 class="page-title">{{ $item->target->nama }}</h1>
                     <x-jejaksa.badge :value="$item->status" />
                 </div>
-                <p class="page-description">#{{ $item->id }} · {{ $item->scanProfile->nama }} · {{ $item->created_at->translatedFormat('d M Y, H:i') }}</p>
+                <p class="page-description">#{{ $item->id }} · {{ $item->scanProfile?->nama ?? 'Profil tidak tersedia' }} · {{ $item->created_at->translatedFormat('d M Y, H:i') }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 @can('update', $item)
@@ -48,6 +48,8 @@
                     @elseif($canRun)
                         <button wire:loading.attr="disabled" type="button" class="btn-secondary" wire:click="retryScan">{{ $item->status === 'completed' ? 'Re-test' : 'Jalankan ulang' }}</button>
                     @endif
+                @endcan
+                @can('create', [App\Models\Report::class, $item])
                     @if($item->status === 'completed')
                         <button wire:loading.attr="disabled" type="button" class="btn-primary" wire:click="generateReport"><x-jejaksa.icon name="file" size="16" />Buat laporan</button>
                     @endif
@@ -73,7 +75,7 @@
             <div class="info-box mb-5">Re-test dari <a class="underline" href="{{ route('scans.show', $item->retestOf) }}" wire:navigate>scan #{{ $item->retestOf->id }}</a>. Temuan scan asal yang tidak ditemukan lagi otomatis ditandai sudah diperbaiki.</div>
         @endif
         <div class="tabs" x-data="workspaceTabs" @keydown="onKey($event)" role="tablist" aria-label="Detail pemindaian">
-            @foreach(array_filter(['overview' => 'Ringkasan', 'findings' => 'Temuan', 'logs' => $toolCalls->isNotEmpty() || auth()->user()->can('targets.view-any') ? 'Aktivitas tool' : null, 'config' => 'Konfigurasi', 'reports' => 'Laporan']) as $key => $label)
+            @foreach(['overview' => 'Ringkasan', 'findings' => 'Temuan', 'logs' => 'Aktivitas tool', 'config' => 'Konfigurasi', 'reports' => 'Laporan'] as $key => $label)
                 <button type="button" class="tab" role="tab" tabindex="{{ $tab === $key ? 0 : -1 }}" id="scan-tab-{{ $key }}" aria-controls="scan-panel" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" wire:click="$set('tab','{{ $key }}')">{{ $label }}@if($key === 'findings')<span class="ml-2 rounded bg-slate-700 px-1.5 text-[10px]">{{ $findings->count() }}</span>@endif</button>
             @endforeach
         </div>
@@ -83,7 +85,7 @@
                     <section class="panel p-6">
                         <h2 class="font-semibold">Jejak pengujian</h2>
                         <div class="mt-6">
-                            <div class="activity-item"><p class="text-sm">Scan dibuat</p><p class="mt-1 text-xs muted">{{ $item->created_at->translatedFormat('d M Y, H:i:s') }} · profil {{ $item->scanProfile->nama }}</p></div>
+                            <div class="activity-item"><p class="text-sm">Scan dibuat</p><p class="mt-1 text-xs muted">{{ $item->created_at->translatedFormat('d M Y, H:i:s') }} · {{ $item->scanProfile?->nama ?? 'Profil tidak tersedia' }}</p></div>
                             @if($item->started_at)
                                 <div class="activity-item"><p class="text-sm">Tool dijalankan ke target</p><p class="mt-1 text-xs muted">{{ $item->target->base_url }}</p></div>
                             @endif
@@ -110,7 +112,7 @@
                 <section class="panel">
                     <div class="panel-heading">
                         <h2 class="text-sm font-semibold">Aktivitas tool</h2>
-                        @can('targets.view-any')<a href="{{ route('executions.show', $item) }}" class="text-link" wire:navigate>Detail eksekusi →</a>@endcan
+                        <a href="{{ route('executions.show', $item) }}" class="text-link" wire:navigate>Detail eksekusi →</a>
                     </div>
                     <div class="divide-y divide-slate-700">
                         @forelse($toolCalls as $call)
@@ -130,7 +132,7 @@
                     <dl class="grid gap-6 sm:grid-cols-2 text-sm">
                         @foreach([
                             'Target' => $item->target->base_url,
-                            'Profil' => $item->scanProfile->nama.' ('.$item->scanProfile->tipe.')',
+                            'Profil' => $item->scanProfile ? $item->scanProfile->nama.' ('.$item->scanProfile->tipe.')' : 'Tidak tersedia',
                             'Tool' => implode(', ', $item->scanProfile->pengaturan['tools'] ?? []) ?: '—',
                             'Akun uji' => $item->targetTestAccount ? $item->targetTestAccount->username.' ('.$item->targetTestAccount->label_role.')' : 'Tanpa akun · pengujian publik',
                         ] as $label => $value)

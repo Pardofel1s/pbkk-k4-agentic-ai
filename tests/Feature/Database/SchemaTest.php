@@ -41,10 +41,10 @@ it('shows the chat history with a constant number of queries (no N+1)', function
         ->toBe($countQueries(chatWithToolCalls($user, 10)));
 });
 
-it('forbids other analysts from reading a chat session', function () {
-    $session = chatWithToolCalls(User::factory()->create()->assignRole('analyst'), 1);
+it('forbids other clients from reading a chat session', function () {
+    $session = chatWithToolCalls(User::factory()->create()->assignRole('client'), 1);
 
-    $this->actingAs(User::factory()->create()->assignRole('analyst'))
+    $this->actingAs(User::factory()->create()->assignRole('client'))
         ->get(route('chat-sessions.show', $session))
         ->assertForbidden();
 });

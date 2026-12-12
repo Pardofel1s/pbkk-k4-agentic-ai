@@ -14,21 +14,21 @@ use Illuminate\Validation\ValidationException;
 beforeEach(function () {
     Queue::fake();
 
-    $this->analyst = User::factory()->create()->assignRole('analyst');
+    $this->client = User::factory()->create()->assignRole('client')->givePermissionTo('scans.run', 'chat.use');
     $this->target = Target::factory()->create(['status_verifikasi' => Target::VERIFIED]);
-    $this->session = ChatSession::factory()->for($this->analyst)->create();
+    $this->session = ChatSession::factory()->for($this->client)->create();
     $this->start = app(StartAgentTurn::class);
 });
 
-it('saves the prompt and queues the agent for an analyst on a verified target', function () {
-    $message = $this->start->handle($this->analyst, $this->session, $this->target, 'Cek header keamanan');
+it('saves the prompt and queues the agent for an authorized owner on a verified target', function () {
+    $message = $this->start->handle($this->client, $this->session, $this->target, 'Cek header keamanan');
 
     expect($message->role)->toBe('user')
         ->and($message->isi)->toBe('Cek header keamanan')
         ->and($message->chat_session_id)->toBe($this->session->id);
 
     Queue::assertPushed(RunAgentTurn::class, fn (RunAgentTurn $job) => $job->chatSessionId === $this->session->id
-        && $job->userId === $this->analyst->id
+        && $job->userId === $this->client->id
         && $job->targetId === $this->target->id
         && $job->scanId === null);
 });
@@ -36,7 +36,7 @@ it('saves the prompt and queues the agent for an analyst on a verified target', 
 it('passes the scan along when it belongs to the target', function () {
     $scan = Scan::factory()->for($this->target)->create();
 
-    $this->start->handle($this->analyst, $this->session, $this->target, 'Cek header', $scan);
+    $this->start->handle($this->client, $this->session, $this->target, 'Cek header', $scan);
 
     Queue::assertPushed(RunAgentTurn::class, fn (RunAgentTurn $job) => $job->scanId === $scan->id);
 });
@@ -44,10 +44,10 @@ it('passes the scan along when it belongs to the target', function () {
 it('refuses a second prompt while the first turn is still running', function () {
     expect(StartAgentTurn::isBusy($this->session))->toBeFalse();
 
-    $this->start->handle($this->analyst, $this->session, $this->target, 'Prompt pertama');
+    $this->start->handle($this->client, $this->session, $this->target, 'Prompt pertama');
 
     expect(StartAgentTurn::isBusy($this->session))->toBeTrue()
-        ->and(fn () => $this->start->handle($this->analyst, $this->session, $this->target, 'Prompt kedua'))
+        ->and(fn () => $this->start->handle($this->client, $this->session, $this->target, 'Prompt kedua'))
         ->toThrow(ValidationException::class, 'masih memproses');
 
     expect($this->session->chatMessages()->pluck('isi')->all())->toBe(['Prompt pertama']);
@@ -55,10 +55,10 @@ it('refuses a second prompt while the first turn is still running', function () 
 });
 
 it('lets another session start a turn at the same time', function () {
-    $otherSession = ChatSession::factory()->for($this->analyst)->create();
+    $otherSession = ChatSession::factory()->for($this->client)->create();
 
-    $this->start->handle($this->analyst, $this->session, $this->target, 'Sesi satu');
-    $this->start->handle($this->analyst, $otherSession, $this->target, 'Sesi dua');
+    $this->start->handle($this->client, $this->session, $this->target, 'Sesi satu');
+    $this->start->handle($this->client, $otherSession, $this->target, 'Sesi dua');
 
     Queue::assertPushed(RunAgentTurn::class, 2);
 });
@@ -80,26 +80,26 @@ describe('refused requests save and queue nothing', function () {
     it('refuses targets that are not verified', function (string $status) {
         $target = Target::factory()->create(['status_verifikasi' => $status]);
 
-        expect(fn () => $this->start->handle($this->analyst, $this->session, $target, 'Cek header'))
+        expect(fn () => $this->start->handle($this->client, $this->session, $target, 'Cek header'))
             ->toThrow(AuthorizationException::class);
     })->with([Target::PENDING, Target::REJECTED]);
 
     it("refuses another user's chat session", function () {
-        $otherSession = ChatSession::factory()->for(User::factory()->create()->assignRole('analyst'))->create();
+        $otherSession = ChatSession::factory()->for(User::factory()->create()->assignRole('client')->givePermissionTo('scans.run', 'chat.use'))->create();
 
-        expect(fn () => $this->start->handle($this->analyst, $otherSession, $this->target, 'Cek header'))
+        expect(fn () => $this->start->handle($this->client, $otherSession, $this->target, 'Cek header'))
             ->toThrow(AuthorizationException::class);
     });
 
     it('refuses a scan of another target', function () {
         $scan = Scan::factory()->create();
 
-        expect(fn () => $this->start->handle($this->analyst, $this->session, $this->target, 'Cek header', $scan))
+        expect(fn () => $this->start->handle($this->client, $this->session, $this->target, 'Cek header', $scan))
             ->toThrow(AuthorizationException::class);
     });
 
     it('requires a prompt', function () {
-        expect(fn () => $this->start->handle($this->analyst, $this->session, $this->target, ''))
+        expect(fn () => $this->start->handle($this->client, $this->session, $this->target, ''))
             ->toThrow(ValidationException::class);
     });
 });

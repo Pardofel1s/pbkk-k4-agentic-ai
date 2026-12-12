@@ -4,11 +4,11 @@ use App\Models\User;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
-    $this->user = User::factory()->create(['email' => 'analyst@example.com']);
+    $this->user = User::factory()->create(['email' => 'client@example.com']);
 });
 
 it('issues a bearer token for valid credentials', function () {
-    $this->postJson('/api/login', ['email' => 'analyst@example.com', 'password' => 'password'])
+    $this->postJson('/api/login', ['email' => 'client@example.com', 'password' => 'password'])
         ->assertOk()
         ->assertJsonPath('status', 'success')
         ->assertJsonPath('data.token_type', 'Bearer')
@@ -24,7 +24,7 @@ it('lets the issued token call the chat endpoint', function () {
         'choices' => [['message' => ['role' => 'assistant', 'content' => 'Halo!']]],
     ])]);
 
-    $token = $this->postJson('/api/login', ['email' => 'analyst@example.com', 'password' => 'password'])
+    $token = $this->postJson('/api/login', ['email' => 'client@example.com', 'password' => 'password'])
         ->json('data.token');
 
     $this->withToken($token)
@@ -40,7 +40,7 @@ it('refuses wrong credentials', function (string $email, string $password) {
 
     expect($this->user->tokens()->count())->toBe(0);
 })->with([
-    'wrong password' => ['analyst@example.com', 'salah'],
+    'wrong password' => ['client@example.com', 'salah'],
     'unknown email' => ['tidak-ada@example.com', 'password'],
 ]);
 
@@ -51,7 +51,7 @@ it('validates the login fields', function () {
 });
 
 it('revokes the token on logout', function () {
-    $token = $this->postJson('/api/login', ['email' => 'analyst@example.com', 'password' => 'password'])
+    $token = $this->postJson('/api/login', ['email' => 'client@example.com', 'password' => 'password'])
         ->json('data.token');
 
     $this->withToken($token)->postJson('/api/logout')->assertNoContent();

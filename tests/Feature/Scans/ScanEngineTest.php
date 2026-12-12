@@ -17,14 +17,14 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
-function scanAnalyst(): User
+function scanClient(): User
 {
-    return User::factory()->create()->assignRole('analyst');
+    return User::factory()->create()->assignRole('client')->givePermissionTo('scans.run');
 }
 
-function scanTarget(string $status = Target::VERIFIED): Target
+function scanTarget(?User $owner = null, string $status = Target::VERIFIED): Target
 {
-    return Target::factory()->create(['base_url' => 'http://localhost:8000', 'status_verifikasi' => $status]);
+    return Target::factory()->for($owner ?? User::factory())->create(['base_url' => 'http://localhost:8000', 'status_verifikasi' => $status]);
 }
 
 function webProfile(array $tools = ['check_security_headers', 'check_cookie_flags', 'check_csrf_token']): ScanProfile
@@ -44,16 +44,17 @@ function fakeWeakTarget(): void
     )]);
 }
 
-it('queues a scan only for an analyst on a verified target', function () {
+it('queues a scan only for an authorized client on a verified target', function () {
     Bus::fake();
     $profile = webProfile();
 
-    $scan = app(StartScan::class)->handle(scanAnalyst(), scanTarget(), $profile->id);
+    $client = scanClient();
+    $scan = app(StartScan::class)->handle($client, scanTarget($client), $profile->id);
 
     expect($scan->status)->toBe(Scan::QUEUED);
     Bus::assertDispatched(RunScan::class, fn (RunScan $job) => $job->scanId === $scan->id);
 
-    expect(fn () => app(StartScan::class)->handle(scanAnalyst(), scanTarget(Target::PENDING), $profile->id))
+    expect(fn () => app(StartScan::class)->handle($client, scanTarget($client, Target::PENDING), $profile->id))
         ->toThrow(AuthorizationException::class);
     expect(fn () => app(StartScan::class)->handle(User::factory()->create()->assignRole('client'), scanTarget(), $profile->id))
         ->toThrow(AuthorizationException::class);
@@ -61,19 +62,20 @@ it('queues a scan only for an analyst on a verified target', function () {
 
 it('rejects a test account of another target', function () {
     Bus::fake();
-    $other = scanTarget();
+    $client = scanClient();
+    $other = scanTarget($client);
     $account = $other->targetTestAccounts()->create(['label_role' => 'nasabah', 'username' => 'u', 'encrypted_password' => 'p']);
 
-    expect(fn () => app(StartScan::class)->handle(scanAnalyst(), scanTarget(), webProfile()->id, $account->id))
+    expect(fn () => app(StartScan::class)->handle($client, scanTarget($client), webProfile()->id, $account->id))
         ->toThrow(ValidationException::class);
 });
 
 it('runs the profile tools, logs each call and turns the output into findings', function () {
     fakeWeakTarget();
-    $analyst = scanAnalyst();
-    $scan = Scan::factory()->for(scanTarget())->for(webProfile())->create(['status' => Scan::QUEUED, 'progress' => 0]);
+    $client = scanClient();
+    $scan = Scan::factory()->for(scanTarget($client))->for(webProfile())->create(['status' => Scan::QUEUED, 'progress' => 0]);
 
-    (new RunScan($scan->id, $analyst->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+    (new RunScan($scan->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
 
     $scan->refresh();
     $types = $scan->findings()->with('vulnerabilityType')->get()->map(fn (Finding $f) => $f->vulnerabilityType->kode_cwe.' '.$f->parameter);
@@ -92,17 +94,35 @@ it('stops a cancelled scan before running the next tool', function () {
     $scan = Scan::factory()->for(scanTarget())->for(webProfile())->create(['status' => Scan::QUEUED, 'progress' => 0]);
     $scan->update(['status' => Scan::CANCELLED]);
 
-    (new RunScan($scan->id, scanAnalyst()->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+    (new RunScan($scan->id, $scan->target->user_id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
 
     expect($scan->fresh()->status)->toBe(Scan::CANCELLED)->and($scan->toolCalls()->count())->toBe(0);
 });
 
 it('fails the scan when the target is no longer verified', function () {
-    $scan = Scan::factory()->for(scanTarget(Target::REJECTED))->for(webProfile())->create(['status' => Scan::QUEUED]);
+    $client = scanClient();
+    $scan = Scan::factory()->for(scanTarget($client, Target::REJECTED))->for(webProfile())->create(['status' => Scan::QUEUED]);
 
-    (new RunScan($scan->id, scanAnalyst()->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+    (new RunScan($scan->id, $scan->target->user_id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
 
     expect($scan->fresh()->status)->toBe(Scan::FAILED);
+});
+
+it('refuses queued scans whose profile or target is owned by another client', function () {
+    Http::fake();
+    $client = scanClient();
+    $foreign = scanClient();
+    $privateProfile = $foreign->scanProfiles()->create(['nama' => 'Profil pribadi', 'tipe' => 'quick']);
+
+    foreach ([[scanTarget($client), $privateProfile], [scanTarget($foreign), webProfile()]] as [$target, $profile]) {
+        $scan = Scan::factory()->for($target)->for($profile)->create(['status' => Scan::QUEUED]);
+
+        (new RunScan($scan->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+        expect($scan->fresh()->status)->toBe(Scan::FAILED);
+    }
+
+    Http::assertNothingSent();
 });
 
 it('closes findings of the original scan that a re-test no longer finds', function () {
@@ -112,14 +132,15 @@ it('closes findings of the original scan that a re-test no longer finds', functi
     ])]);
     $rules = app(FindingRules::class);
     $profile = webProfile(['check_security_headers']);
-    $original = Scan::factory()->for(scanTarget())->for($profile)->create();
+    $client = scanClient();
+    $original = Scan::factory()->for(scanTarget($client))->for($profile)->create();
     $csp = $original->findings()->create(['vulnerability_type_id' => $rules->type('missing-csp')->id, 'severity' => 'medium',
         'url_terdampak' => 'http://localhost:8000', 'parameter' => 'Content-Security-Policy', 'status' => Finding::CONFIRMED]);
     $frames = $original->findings()->create(['vulnerability_type_id' => $rules->type('missing-frame-options')->id, 'severity' => 'medium',
         'url_terdampak' => 'http://localhost:8000', 'parameter' => 'X-Frame-Options', 'status' => Finding::OPEN]);
     $retest = Scan::factory()->for($original->target)->for($profile)->create(['status' => Scan::QUEUED, 'retest_of_id' => $original->id]);
 
-    (new RunScan($retest->id, scanAnalyst()->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), $rules);
+    (new RunScan($retest->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), $rules);
 
     expect($csp->fresh()->status)->toBe(Finding::FIXED)
         ->and($frames->fresh()->status)->toBe(Finding::OPEN);
@@ -127,11 +148,12 @@ it('closes findings of the original scan that a re-test no longer finds', functi
 
 it('saves each report version as an html snapshot of the findings', function () {
     Storage::fake('local');
-    $scan = Scan::factory()->for(scanTarget())->create(['status' => Scan::COMPLETED]);
+    $client = scanClient();
+    $scan = Scan::factory()->for(scanTarget($client))->create(['status' => Scan::COMPLETED]);
     Finding::factory()->for($scan)->create(['url_terdampak' => 'http://localhost:8000/<script>']);
 
-    $first = app(GenerateReport::class)->handle(scanAnalyst(), $scan);
-    $second = app(GenerateReport::class)->handle(scanAnalyst(), $scan);
+    $first = app(GenerateReport::class)->handle($client, $scan);
+    $second = app(GenerateReport::class)->handle($client, $scan);
 
     expect([$first->versi, $second->versi])->toBe([1, 2]);
     Storage::disk('local')->assertExists($second->file_path);
@@ -140,22 +162,22 @@ it('saves each report version as an html snapshot of the findings', function () 
         ->toContain('&lt;script&gt;')
         ->not->toContain('http://localhost:8000/<script>');
 
-    $running = Scan::factory()->create(['status' => Scan::RUNNING]);
-    expect(fn () => app(GenerateReport::class)->handle(scanAnalyst(), $running))->toThrow(ValidationException::class);
+    $running = Scan::factory()->for(scanTarget($client))->create(['status' => Scan::RUNNING]);
+    expect(fn () => app(GenerateReport::class)->handle($client, $running))->toThrow(ValidationException::class);
 });
 
 it('adds the AI analysis of a report as a comment', function () {
     Storage::fake('local');
     config()->set('llm.base_url', 'https://llm.test/v1');
     Http::fake(['llm.test/*' => Http::response(['model' => 'qwen3:14b', 'choices' => [['message' => ['role' => 'assistant', 'content' => 'Perbaiki CSRF dulu.']]]])]);
-    $analyst = scanAnalyst();
-    $scan = Scan::factory()->for(scanTarget())->create(['status' => Scan::COMPLETED]);
-    $report = app(GenerateReport::class)->handle($analyst, $scan);
+    $client = scanClient();
+    $scan = Scan::factory()->for(scanTarget($client))->create(['status' => Scan::COMPLETED]);
+    $report = app(GenerateReport::class)->handle($client, $scan);
 
-    $comment = app(AnalyzeReport::class)->handle($analyst, $report);
+    $comment = app(AnalyzeReport::class)->handle($client, $report);
 
     expect($comment)->toBeInstanceOf(Comment::class)
-        ->and($comment->user_id)->toBe($analyst->id)
+        ->and($comment->user_id)->toBe($client->id)
         ->and($comment->isi)->toStartWith('Analisis AI (qwen3:14b)')->toContain('Perbaiki CSRF dulu.');
     Http::assertSent(fn ($request) => ! isset($request->data()['tools']));
 });
@@ -164,8 +186,8 @@ it('reports a clear error when the AI is down', function () {
     Storage::fake('local');
     config()->set('llm.base_url', 'https://llm.test/v1');
     Http::fake(['llm.test/*' => Http::response('down', 504)]);
-    $analyst = scanAnalyst();
-    $report = app(GenerateReport::class)->handle($analyst, Scan::factory()->for(scanTarget())->create(['status' => Scan::COMPLETED]));
+    $client = scanClient();
+    $report = app(GenerateReport::class)->handle($client, Scan::factory()->for(scanTarget($client))->create(['status' => Scan::COMPLETED]));
 
-    expect(fn () => app(AnalyzeReport::class)->handle($analyst, $report))->toThrow(ValidationException::class);
+    expect(fn () => app(AnalyzeReport::class)->handle($client, $report))->toThrow(ValidationException::class);
 });

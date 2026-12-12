@@ -10,7 +10,7 @@ use RuntimeException;
 
 class PresentationDemoSeeder extends Seeder
 {
-    public const ANALYST_EMAIL = 'analyst-demo@example.test';
+    public const CLIENT_EMAIL = 'client-demo@example.test';
 
     public function run(): void
     {
@@ -18,24 +18,25 @@ class PresentationDemoSeeder extends Seeder
             throw new RuntimeException('Enable JEJAKSA_DEMO in a local environment before seeding presentation data.');
         }
 
-        $password = config('demo.analyst_password');
+        $password = config('demo.client_password');
         if (blank($password)) {
-            throw new RuntimeException('Set DEMO_ANALYST_PASSWORD before seeding presentation data.');
+            throw new RuntimeException('Set DEMO_CLIENT_PASSWORD before seeding presentation data.');
         }
 
         DB::transaction(function () use ($password): void {
             $this->call(RolesAndAdminSeeder::class);
 
-            $analyst = User::query()->firstOrCreate(['email' => self::ANALYST_EMAIL], [
-                'name' => 'Analyst Demo',
+            $client = User::query()->firstWhere('email', 'analyst-demo@example.test')
+                ?? User::query()->firstOrCreate(['email' => self::CLIENT_EMAIL], [
+                'name' => 'Client Demo',
                 'password' => $password,
             ]);
-            $analyst->assignRole('analyst');
-            if (! $analyst->hasVerifiedEmail()) {
-                $analyst->markEmailAsVerified();
+            $client->assignRole('client');
+            if (! $client->hasVerifiedEmail()) {
+                $client->markEmailAsVerified();
             }
 
-            $target = $analyst->targets()->firstOrNew(
+            $target = $client->targets()->firstOrNew(
                 ['nama' => 'Target Demo Lokal'],
                 ['base_url' => 'http://127.0.0.1', 'lingkungan' => 'uat'],
             );
@@ -43,7 +44,7 @@ class PresentationDemoSeeder extends Seeder
                 $target->forceFill(['status_verifikasi' => Target::VERIFIED])->save();
             }
 
-            $session = $analyst->chatSessions()->firstOrCreate(
+            $session = $client->chatSessions()->firstOrCreate(
                 ['judul' => 'Contoh W12 (data seed)'],
                 ['model_llm' => config('demo.default_model')],
             );
@@ -55,7 +56,7 @@ class PresentationDemoSeeder extends Seeder
                 ]);
             }
 
-            $analyst->chatSessions()->firstOrCreate(
+            $client->chatSessions()->firstOrCreate(
                 ['judul' => 'Coba kirim pesan'],
                 ['model_llm' => config('demo.default_model')],
             );

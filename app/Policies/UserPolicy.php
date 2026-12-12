@@ -12,14 +12,6 @@ class UserPolicy
     }
 
     /**
-     * Creating analysts (RegisterAnalyst). Admins are only ever seeded.
-     */
-    public function create(User $user): bool
-    {
-        return $user->can('users.manage');
-    }
-
-    /**
      * Never yourself, so the seeded admin cannot lock everyone out.
      */
     public function delete(User $user, User $model): bool

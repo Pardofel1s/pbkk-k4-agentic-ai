@@ -18,7 +18,7 @@ use Throwable;
 /**
  * Entry point for the chat UI: save the user's prompt and queue the agent.
  *
- * Only an analyst who owns the session (`chat.use`) and may scan the target
+ * Only a user who owns the session (`chat.use`) and may scan the target
  * (`scans.run` + target verified, ScanPolicy::create) gets here; see
  * docs/rbac.md. The queued job checks the same rules again before it runs.
  *

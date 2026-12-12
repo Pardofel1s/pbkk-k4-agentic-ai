@@ -63,6 +63,12 @@ class User extends Authenticatable
         return $this->hasMany(Target::class);
     }
 
+    /** @return HasMany<ScanProfile, $this> */
+    public function scanProfiles(): HasMany
+    {
+        return $this->hasMany(ScanProfile::class);
+    }
+
     /**
      * @return HasMany<Comment, $this>
      */

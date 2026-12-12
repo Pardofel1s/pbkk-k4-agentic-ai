@@ -11,7 +11,7 @@ use Livewire\Volt\Volt;
 beforeEach(function () {
     config([
         'demo.enabled' => true,
-        'demo.analyst_password' => 'local-demo-password',
+        'demo.client_password' => 'local-demo-password',
         'llm.base_url' => 'https://llm.test/v1',
         'llm.ollama.enabled' => false,
     ]);
@@ -21,21 +21,21 @@ it('seeds the presentation account and example conversations without duplicating
     $this->seed(PresentationDemoSeeder::class);
     $this->seed(PresentationDemoSeeder::class);
 
-    $analyst = User::query()->where('email', PresentationDemoSeeder::ANALYST_EMAIL)->sole();
+    $client = User::query()->where('email', PresentationDemoSeeder::CLIENT_EMAIL)->sole();
 
-    expect(Hash::check('local-demo-password', $analyst->password))->toBeTrue()
-        ->and($analyst->hasRole('analyst'))->toBeTrue()
-        ->and($analyst->targets()->sole()->isVerified())->toBeTrue()
-        ->and($analyst->chatSessions()->count())->toBe(2);
+    expect(Hash::check('local-demo-password', $client->password))->toBeTrue()
+        ->and($client->hasRole('client'))->toBeTrue()
+        ->and($client->targets()->sole()->isVerified())->toBeTrue()
+        ->and($client->chatSessions()->count())->toBe(2);
 
-    $sample = $analyst->chatSessions()->where('judul', 'Contoh W12 (data seed)')->sole();
+    $sample = $client->chatSessions()->where('judul', 'Contoh W12 (data seed)')->sole();
     expect($sample->chatMessages()->oldest('id')->pluck('role')->all())->toBe(['user', 'assistant']);
 });
 
 it('uses the selected Senopati model for the new session and sends no tools', function () {
     $this->seed(PresentationDemoSeeder::class);
-    $analyst = User::query()->where('email', PresentationDemoSeeder::ANALYST_EMAIL)->sole();
-    $this->actingAs($analyst);
+    $client = User::query()->where('email', PresentationDemoSeeder::CLIENT_EMAIL)->sole();
+    $this->actingAs($client->givePermissionTo('scans.run', 'chat.use'));
 
     Http::preventStrayRequests();
     Http::fake([
@@ -53,7 +53,7 @@ it('uses the selected Senopati model for the new session and sends no tools', fu
         ->call('send')
         ->assertSee('Jawaban demo');
 
-    $session = $analyst->chatSessions()->findOrFail($chat->get('sessionId'));
+    $session = $client->chatSessions()->findOrFail($chat->get('sessionId'));
     expect($session->model_llm)->toBe('qwen3:14b')
         ->and(app(ToolRegistry::class)->all())->toBe([]);
 
@@ -63,13 +63,13 @@ it('uses the selected Senopati model for the new session and sends no tools', fu
 
 it('rejects models outside the presentation dropdown', function () {
     $this->seed(PresentationDemoSeeder::class);
-    $analyst = User::query()->where('email', PresentationDemoSeeder::ANALYST_EMAIL)->sole();
-    $this->actingAs($analyst);
+    $client = User::query()->where('email', PresentationDemoSeeder::CLIENT_EMAIL)->sole();
+    $this->actingAs($client->givePermissionTo('scans.run', 'chat.use'));
 
     Volt::test('agent.chat')
         ->set('newSessionModel', 'unsupported')
         ->call('startSession')
         ->assertHasErrors('newSessionModel');
 
-    expect($analyst->chatSessions()->count())->toBe(2);
+    expect($client->chatSessions()->count())->toBe(2);
 });

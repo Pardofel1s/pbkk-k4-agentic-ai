@@ -175,7 +175,7 @@
                         <span class="text-teal-300">Buka →</span>
                     </a>
                 @empty
-                    <p class="text-sm muted">Laporan tersedia setelah scan selesai dan analyst membuat laporannya.</p>
+                    <p class="text-sm muted">Laporan tersedia setelah scan selesai dan pemilik target membuat laporannya.</p>
                 @endforelse
             </div>
         @endif

@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\RunScan;
+use App\Models\ChatSession;
 use App\Models\Comment;
 use App\Models\Finding;
 use App\Models\Report;
@@ -30,7 +31,7 @@ function workspaceFixture(): array
     $target = Target::factory()->for($client)->create(['status_verifikasi' => Target::VERIFIED, 'base_url' => 'http://localhost:8000']);
     $scan = Scan::factory()->for($target)->for(ScanProfile::factory()->state(['pengaturan' => ['tools' => ['check_security_headers']]]))->create(['status' => Scan::COMPLETED]);
     $finding = Finding::factory()->for($scan)->create(['status' => Finding::OPEN, 'url_terdampak' => 'http://localhost:8000/']);
-    $report = app(App\Actions\GenerateReport::class)->handle(workspaceUser('analyst'), $scan);
+    $report = app(App\Actions\GenerateReport::class)->handle($client, $scan);
 
     return compact('client', 'target', 'scan', 'finding', 'report');
 }
@@ -49,36 +50,47 @@ test('every workspace page renders real data for each role without demo placehol
     $pages = ['dashboard', 'targets', "targets/{$target->id}", 'scans', "scans/{$scan->id}", 'findings', "findings/{$finding->id}",
         'reports', "reports/{$report->id}", 'certificates', 'vulnerability-types', 'users', 'settings', 'profile'];
 
-    foreach ([[workspaceUser('analyst'), [...$pages, 'scans/create', 'scan-profiles', 'tools', "executions/{$scan->id}", 'agent']],
-        [$admin, [...$pages, 'targets/create', 'scan-profiles', 'tools', "executions/{$scan->id}"]],
-        [$client, [...$pages, 'targets/create']]] as [$user, $paths]) {
+    foreach ([[$admin, [...$pages, 'targets/create', 'scan-profiles', 'tools', "executions/{$scan->id}"]],
+        [$client, [...$pages, 'targets/create', 'scan-profiles', 'tools', "executions/{$scan->id}", 'agent']]] as [$user, $paths]) {
         $this->actingAs($user);
         foreach ($paths as $path) {
             $this->get('/'.$path)->assertOk()->assertDontSee('Mode demo')->assertDontSee('simulasi')->assertDontSee('CONTOH');
         }
     }
 
-    $this->actingAs(workspaceUser('analyst'))->get('/targets/'.$target->id)->assertSee($target->base_url);
+    $this->actingAs($client)->get('/targets/'.$target->id)->assertSee($target->base_url);
+    $this->get("/scans/{$scan->id}?tab=logs")->assertOk()->assertSee('Aktivitas tool');
     $this->get('/targets/999999')->assertNotFound();
     $this->get('/targets/abc')->assertNotFound();
 });
 
-test('clients only reach their own records and cannot run scans or see tool output', function () {
-    ['scan' => $scan, 'finding' => $finding, 'report' => $report, 'target' => $target] = workspaceFixture();
-    $this->actingAs(workspaceUser('client'));
+test('clients cannot access another client records using URLs or workspace actions', function () {
+    ['scan' => $scan, 'finding' => $finding, 'report' => $report, 'target' => $target, 'client' => $owner] = workspaceFixture();
+    $session = ChatSession::factory()->for($owner)->create();
+    $this->actingAs(workspaceUser('client')->givePermissionTo('scans.run', 'chat.use'));
 
-    foreach (["targets/{$target->id}", "scans/{$scan->id}", "findings/{$finding->id}", "reports/{$report->id}"] as $path) {
+    foreach (["targets/{$target->id}", "scans/{$scan->id}", "findings/{$finding->id}", "reports/{$report->id}", "executions/{$scan->id}", "chat-sessions/{$session->id}"] as $path) {
         $this->get('/'.$path)->assertForbidden();
     }
-    $this->get('/scans/create')->assertForbidden();
-    $this->get("/executions/{$scan->id}")->assertForbidden();
+
+    foreach ([['targets', $target->id], ['scans', $scan->id], ['findings', $finding->id], ['reports', $report->id], ['executions', $scan->id]] as [$area, $id]) {
+        Volt::test('pages.workspace', ['area' => $area, 'record' => (string) $id])->assertForbidden();
+    }
+
     $this->get('/targets')->assertOk()->assertDontSee($target->nama);
 });
 
 test('/chat now points to the live agent', function () {
-    $this->actingAs(workspaceUser('analyst'));
+    $this->actingAs(workspaceUser('client'));
     $this->get('/chat')->assertRedirect('/agent');
     $this->get('/chat/1')->assertRedirect('/agent');
+});
+
+test('admin cannot open the scan wizard or start an agent session', function () {
+    $this->actingAs(User::query()->firstWhere('email', config('auth.admin.email')));
+
+    $this->get('/scans/create')->assertForbidden();
+    Volt::test('agent.chat')->call('startSession')->assertForbidden();
 });
 
 test('clients register pending targets with scope rules; html is escaped and bad patterns are refused', function () {
@@ -100,7 +112,7 @@ test('clients register pending targets with scope rules; html is escaped and bad
         ->and($target->targetScopeRules->pluck('tipe', 'pola_domain')->all())->toBe(['api.app.test' => 'include', '*.cdn.app.test' => 'include', 'pay.app.test' => 'exclude']);
     $this->get('/targets')->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)->assertDontSee('<script>alert(1)</script>', false);
 
-    $this->actingAs(workspaceUser('analyst'));
+    $this->actingAs(User::factory()->create());
     Volt::test('pages.workspace', ['area' => 'target-create'])->assertForbidden();
 });
 
@@ -133,11 +145,11 @@ test('test account passwords are stored encrypted and never rendered', function 
 
 test('the scan wizard queues a real scan only on verified targets after acknowledgement', function () {
     Bus::fake();
-    $analyst = workspaceUser('analyst');
-    $pending = Target::factory()->create(['status_verifikasi' => Target::PENDING]);
-    $target = Target::factory()->create(['status_verifikasi' => Target::VERIFIED]);
+    $client = workspaceUser('client')->givePermissionTo('scans.run');
+    $pending = Target::factory()->for($client)->create(['status_verifikasi' => Target::PENDING]);
+    $target = Target::factory()->for($client)->create(['status_verifikasi' => Target::VERIFIED]);
     $profile = ScanProfile::factory()->create(['pengaturan' => ['tools' => ['check_security_headers']]]);
-    $this->actingAs($analyst);
+    $this->actingAs($client);
 
     $wizard = Volt::test('pages.workspace', ['area' => 'scan-create']);
     $wizard->set('targetId', $pending->id)->call('nextStep')->assertHasErrors('targetId');
@@ -149,11 +161,33 @@ test('the scan wizard queues a real scan only on verified targets after acknowle
     Bus::assertDispatched(RunScan::class);
 });
 
-test('analysts cancel running scans and re-test completed ones', function () {
+test('rejects a private profile ID in the wizard or scan action', function () {
     Bus::fake();
-    ['scan' => $scan] = workspaceFixture();
+    $client = workspaceUser('client')->givePermissionTo('scans.run');
+    $owner = workspaceUser('client');
+    $target = Target::factory()->for($client)->create(['status_verifikasi' => Target::VERIFIED]);
+    $foreign = $owner->scanProfiles()->create(['nama' => 'Profil B pribadi', 'tipe' => 'quick']);
+    $legacy = ScanProfile::factory()->create(['nama' => 'Profil lama tanpa pemilik', 'is_builtin' => false]);
+
+    $this->actingAs($client);
+    Volt::test('pages.workspace', ['area' => 'scan-profiles'])
+        ->assertSee('Baseline Web')->assertDontSee($foreign->nama)->assertDontSee($legacy->nama);
+    Volt::test('pages.workspace', ['area' => 'scan-create'])
+        ->set('targetId', $target->id)->set('profileId', $foreign->id)
+        ->set('acknowledged', true)->call('startScan')->assertForbidden();
+    expect(fn () => app(App\Actions\StartScan::class)->handle($client, $target, $foreign->id))
+        ->toThrow(Symfony\Component\HttpKernel\Exception\HttpException::class);
+    Bus::assertNothingDispatched();
+
+    $this->actingAs($owner);
+    Volt::test('pages.workspace', ['area' => 'scan-profiles'])->assertSee($foreign->nama);
+});
+
+test('permitted owners cancel running scans and re-test completed ones', function () {
+    Bus::fake();
+    ['scan' => $scan, 'client' => $client] = workspaceFixture();
     $running = Scan::factory()->for($scan->target)->for($scan->scanProfile)->create(['status' => Scan::RUNNING]);
-    $this->actingAs(workspaceUser('analyst'));
+    $this->actingAs($client->givePermissionTo('scans.run'));
 
     Volt::test('pages.workspace', ['area' => 'scans', 'record' => (string) $running->id])->call('cancelScan');
     expect($running->fresh()->status)->toBe(Scan::CANCELLED);
@@ -162,19 +196,14 @@ test('analysts cancel running scans and re-test completed ones', function () {
     expect(Scan::query()->latest('id')->first()->retest_of_id)->toBe($scan->id);
 });
 
-test('analysts review findings, clients comment, and fixed is left to re-tests', function () {
+test('clients review and comment on their findings, and fixed is left to re-tests', function () {
     ['client' => $client, 'finding' => $finding] = workspaceFixture();
-    $analyst = workspaceUser('analyst');
-
-    $this->actingAs($analyst);
+    $this->actingAs($client);
     Volt::test('pages.workspace', ['area' => 'findings', 'record' => (string) $finding->id])
         ->set('reviewStatus', Finding::FIXED)->call('saveReview')->assertHasErrors('reviewStatus')
         ->set('reviewStatus', Finding::CONFIRMED)->call('saveReview')->assertHasNoErrors();
     expect($finding->fresh()->status)->toBe(Finding::CONFIRMED);
 
-    $this->actingAs($client);
-    Volt::test('pages.workspace', ['area' => 'findings', 'record' => (string) $finding->id])
-        ->set('reviewStatus', Finding::FALSE_POSITIVE)->call('saveReview')->assertForbidden();
     Volt::test('pages.workspace', ['area' => 'findings', 'record' => (string) $finding->id])
         ->set('comment', 'Sudah kami **patch** <script>x</script>')->call('addComment')->assertHasNoErrors();
 
@@ -185,15 +214,13 @@ test('analysts review findings, clients comment, and fixed is left to re-tests',
 
 test('reports get new versions and download as the stored html snapshot', function () {
     ['scan' => $scan, 'report' => $report, 'client' => $client] = workspaceFixture();
-    $this->actingAs(workspaceUser('analyst'));
+    $this->actingAs($client);
 
     Volt::test('pages.workspace', ['area' => 'reports', 'record' => (string) $report->id])->call('generateReport')->assertRedirect();
     expect($scan->reports()->max('versi'))->toBe(2);
 
-    $this->actingAs($client);
     Volt::test('pages.workspace', ['area' => 'reports', 'record' => (string) $report->id])
         ->call('downloadReport')->assertFileDownloaded("jejaksa-scan-{$scan->id}-v1.html");
-    Volt::test('pages.workspace', ['area' => 'reports', 'record' => (string) $report->id])->call('generateReport')->assertForbidden();
 });
 
 test('admins issue certificates only for clean re-tests', function () {
@@ -208,26 +235,22 @@ test('admins issue certificates only for clean re-tests', function () {
     expect($retest->certificate()->exists())->toBeTrue();
     $this->get('/certificates')->assertSee($retest->certificate->nomor);
 
-    $this->actingAs(workspaceUser('analyst'));
+    $this->actingAs(workspaceUser('client'));
     Volt::test('pages.workspace', ['area' => 'certificates'])->call('issueCertificate', $dirty->id)->assertForbidden();
 });
 
-test('only admins toggle tools and register analysts; analysts create scan profiles', function () {
+test('only admins toggle tools and clients create their own scan profiles', function () {
     $admin = User::query()->firstWhere('email', config('auth.admin.email'));
     $this->actingAs($admin);
     Volt::test('pages.workspace', ['area' => 'tools'])->assertSee('check_security_headers');
     $tool = Tool::query()->firstWhere('nama', 'check_security_headers');
     Volt::test('pages.workspace', ['area' => 'tools'])->call('toggleTool', $tool->id);
     expect($tool->fresh()->status)->toBeFalse();
-    Volt::test('pages.workspace', ['area' => 'users'])
-        ->set('userForm', ['name' => 'Baru', 'email' => 'baru@example.com', 'password' => 'password-123', 'password_confirmation' => 'password-123'])
-        ->call('registerAnalyst')->assertHasNoErrors();
-    expect(User::query()->firstWhere('email', 'baru@example.com')->hasRole('analyst'))->toBeTrue();
-
-    $this->actingAs(workspaceUser('analyst'));
+    $client = workspaceUser('client');
+    $this->actingAs($client);
     Volt::test('pages.workspace', ['area' => 'tools'])->call('toggleTool', $tool->id)->assertForbidden();
     Volt::test('pages.workspace', ['area' => 'scan-profiles'])
         ->set('profileForm', ['nama' => 'Cepat', 'tipe' => 'quick', 'deskripsi' => '', 'tools' => ['not_a_tool']])->call('saveProfile')->assertHasErrors('profileForm.tools.0')
         ->set('profileForm.tools', ['check_cookie_flags'])->call('saveProfile')->assertHasNoErrors();
-    expect(ScanProfile::query()->firstWhere('nama', 'Cepat')->pengaturan)->toBe(['tools' => ['check_cookie_flags']]);
+    expect($client->scanProfiles()->sole()->pengaturan)->toBe(['tools' => ['check_cookie_flags']]);
 });

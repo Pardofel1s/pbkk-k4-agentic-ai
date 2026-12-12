@@ -19,7 +19,7 @@
     </div>
 </section>
 @can('users.manage')
-    <div class="mb-6 grid gap-6 xl:grid-cols-[1fr_360px]">
+    <div class="mb-6">
         <section class="panel">
             <div class="panel-heading"><h2 class="text-sm font-semibold">Semua pengguna</h2><span class="text-xs muted">{{ $users->count() }} akun</span></div>
             <div class="table-scroll">
@@ -42,32 +42,23 @@
                 </table>
             </div>
         </section>
-        <form wire:submit="registerAnalyst" class="panel h-fit space-y-4 p-6">
-            <h2 class="font-semibold">Daftarkan analyst</h2>
-            <p class="text-xs muted">Client mendaftar sendiri lewat halaman register. Admin hanya dibuat dari seeder.</p>
-            <div class="field"><label for="user-name">Nama</label><input id="user-name" wire:model="userForm.name" required maxlength="255"></div>
-            <div class="field"><label for="user-email">Email</label><input id="user-email" type="email" wire:model="userForm.email" required></div>
-            <div class="field"><label for="user-password">Password</label><input id="user-password" type="password" wire:model="userForm.password" required autocomplete="new-password"></div>
-            <div class="field"><label for="user-password-confirmation">Konfirmasi password</label><input id="user-password-confirmation" type="password" wire:model="userForm.password_confirmation" required autocomplete="new-password"></div>
-            <button class="btn-primary w-full" type="submit" wire:loading.attr="disabled">Daftarkan</button>
-        </form>
     </div>
 @endcan
 <section class="panel">
     <div class="panel-heading"><h2 class="text-sm font-semibold">Matriks hak akses</h2><span class="text-xs muted">docs/rbac.md</span></div>
     <div class="table-scroll">
         <table class="data-table">
-            <thead><tr><th>Kemampuan</th><th>Admin</th><th>Analyst</th><th>Client</th></tr></thead>
+            <thead><tr><th>Kemampuan</th><th>Admin</th><th>Client</th></tr></thead>
             <tbody>
                 @foreach([
-                    ['Mendaftarkan target', 'Ya (langsung terverifikasi)', '—', 'Ya (menunggu verifikasi)'],
-                    ['Memverifikasi target', 'Ya', '—', '—'],
-                    ['Menjalankan scan & agent AI', '—', 'Ya', '—'],
-                    ['Meninjau status temuan', '—', 'Ya', '—'],
-                    ['Melihat laporan & sertifikat', 'Ya', 'Ya', 'Milik sendiri'],
-                    ['Berkomentar di temuan & laporan', '—', 'Ya', 'Milik sendiri'],
-                    ['Menerbitkan sertifikat', 'Ya', '—', '—'],
-                    ['Mengelola pengguna & tool', 'Ya', '—', '—'],
+                    ['Mendaftarkan target', 'Ya (langsung terverifikasi)', 'Ya (menunggu verifikasi)'],
+                    ['Memverifikasi target', 'Ya', '—'],
+                    ['Menjalankan scan & agent AI', '—', 'Memerlukan izin khusus'],
+                    ['Meninjau temuan, membuat laporan dan profil', '—', 'Milik sendiri'],
+                    ['Melihat laporan & sertifikat', 'Ya', 'Milik sendiri'],
+                    ['Berkomentar di temuan & laporan', '—', 'Milik sendiri'],
+                    ['Menerbitkan sertifikat', 'Ya', '—'],
+                    ['Mengelola pengguna & tool', 'Ya', '—'],
                 ] as $row)
                     <tr>
                         @foreach($row as $cell)

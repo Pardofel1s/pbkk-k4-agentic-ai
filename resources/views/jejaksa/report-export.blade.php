@@ -15,7 +15,7 @@
         <h2>Ruang lingkup</h2>
         <table>
             <tr><td class="muted">Lingkungan</td><td>{{ $scan->target->lingkungan }}</td></tr>
-            <tr><td class="muted">Profil scan</td><td>{{ $scan->scanProfile->nama }} ({{ implode(', ', $scan->scanProfile->pengaturan['tools'] ?? []) }})</td></tr>
+            <tr><td class="muted">Profil scan</td><td>{{ $scan->scanProfile?->nama ?? 'Tidak tersedia' }} @if($scan->scanProfile) ({{ implode(', ', $scan->scanProfile->pengaturan['tools'] ?? []) }}) @endif</td></tr>
             <tr><td class="muted">Waktu scan</td><td>{{ $scan->started_at?->translatedFormat('d M Y, H:i') ?? '—' }} – {{ $scan->finished_at?->translatedFormat('H:i') ?? '—' }}</td></tr>
         </table>
         <h2>Ringkasan</h2>
