@@ -31,11 +31,12 @@ class RolesAndAdminSeeder extends Seeder
         ],
         'client' => [
             'targets.create',
+            'scans.run',
+            'chat.use',
             'findings.manage',
             'profiles.create',
             'reports.view',
             'reports.generate',
-            'chat.text',
             'comments.create',
         ],
     ];
@@ -45,7 +46,7 @@ class RolesAndAdminSeeder extends Seeder
         $registrar = app(PermissionRegistrar::class);
         $registrar->forgetCachedPermissions();
 
-        foreach (collect(self::ROLES)->flatten()->concat(['scans.run', 'chat.use'])->unique() as $permission) {
+        foreach (collect(self::ROLES)->flatten()->unique() as $permission) {
             Permission::findOrCreate($permission, 'web');
         }
 

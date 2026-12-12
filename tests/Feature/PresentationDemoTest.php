@@ -35,7 +35,7 @@ it('seeds the presentation account and example conversations without duplicating
 it('uses the selected Senopati model for the new session and sends no tools', function () {
     $this->seed(PresentationDemoSeeder::class);
     $client = User::query()->where('email', PresentationDemoSeeder::CLIENT_EMAIL)->sole();
-    $this->actingAs($client->givePermissionTo('scans.run', 'chat.use'));
+    $this->actingAs($client);
 
     Http::preventStrayRequests();
     Http::fake([
@@ -64,7 +64,7 @@ it('uses the selected Senopati model for the new session and sends no tools', fu
 it('rejects models outside the presentation dropdown', function () {
     $this->seed(PresentationDemoSeeder::class);
     $client = User::query()->where('email', PresentationDemoSeeder::CLIENT_EMAIL)->sole();
-    $this->actingAs($client->givePermissionTo('scans.run', 'chat.use'));
+    $this->actingAs($client);
 
     Volt::test('agent.chat')
         ->set('newSessionModel', 'unsupported')

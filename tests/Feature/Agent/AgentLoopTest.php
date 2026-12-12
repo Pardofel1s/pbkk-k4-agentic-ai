@@ -65,8 +65,8 @@ beforeEach(function () {
     AllowedHost::factory()->create(['host' => 'example.test']);
     AllowedHost::factory()->create(['host' => 'other.test']);
 
-    $this->client = User::factory()->create()->assignRole('client')->givePermissionTo('scans.run', 'chat.use');
-    $this->target = Target::factory()->create(['base_url' => 'https://example.test', 'status_verifikasi' => Target::VERIFIED]);
+    $this->client = User::factory()->create()->assignRole('client');
+    $this->target = Target::factory()->for($this->client)->create(['base_url' => 'https://example.test', 'status_verifikasi' => Target::VERIFIED]);
     $this->session = ChatSession::factory()->for($this->client)->create();
     $this->session->chatMessages()->create(['role' => 'user', 'isi' => 'Cek header keamanan example.test']);
     $this->context = new ToolContext($this->client, $this->target);

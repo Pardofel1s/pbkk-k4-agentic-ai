@@ -22,7 +22,7 @@ Semua halaman workspace sudah memakai **data dan aksi nyata** (database + policy
 | Asisten AI (`/agent`) | Agent tool-calling live; `/chat` lama dialihkan ke sini. |
 | Profil scan, katalog tool, jenis kerentanan, pengguna, pengaturan | Client membuat profil pribadi; Admin mengelola tool dan daftar izin host; pengaturan menampilkan status layanan dari konfigurasi server (tanpa menampilkan key). |
 
-Menu menyesuaikan permission role (client tidak melihat scan wizard, agent, profil, dan tool). Akses ke data orang lain menghasilkan 403/404.
+Menu menyesuaikan izin. Client bisa membuka katalog tool, profil, dan hasil pengujian miliknya. Akses lintas akun menghasilkan 403/404.
 
 Titik implementasi: `resources/views/livewire/pages/workspace.blade.php` (komponen Volt), `resources/views/jejaksa/`, `app/Actions/` (`StartScan`, `GenerateReport`, `AnalyzeReport`, `CreateTarget`, `VerifyTarget`, `IssueCertificate`), `app/Jobs/RunScan.php`, `app/Services/Scan/FindingRules.php`. Test: `tests/Feature/JejaksaWorkspaceTest.php`, `tests/Feature/Scans/ScanEngineTest.php`.
 
@@ -143,14 +143,12 @@ Konfigurasi provider, timeout, system prompt DAST, tool, dan allowlist berada di
 
 ```dotenv
 # Senopati AI ITS, dipakai sebagai fallback.
-
 LLM_BASE_URL=https://senopati.its.ac.id/llm-gateway/v1
 LLM_MODEL=qwen3:14b
 LLM_API_KEY=
 LLM_TIMEOUT=120
 
 # Ollama sebagai provider utama.
-
 OLLAMA_ENABLED=true
 OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
 OLLAMA_MODEL=qwen3:14b
@@ -168,10 +166,8 @@ Variabel lain yang relevan:
 
 ```dotenv
 # Host awal yang ditambahkan seeder jika belum terdaftar (opsional).
-
 LLM_TOOL_ALLOWED_HOSTS=localhost,127.0.0.1
 # Matikan Debugbar saat demo: bar-nya menutupi tombol di bagian bawah layar.
-
 DEBUGBAR_ENABLED=false
 ```
 
@@ -310,7 +306,7 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
    | Akun | Email | Password | Untuk |
    |---|---|---|---|
    | Admin | `ADMIN_EMAIL` (default `admin@example.com`) | `ADMIN_PASSWORD` di `.env` | Verifikasi target, sertifikat, pengguna, tool |
-   | Client | `client@example.com` | `password` | Target, profil, review temuan, laporan, komentar, dan chat teks API |
+   | Client | `client@example.com` | `password` | Target, scan, agent AI, profil, review temuan, laporan, komentar (hanya data miliknya) |
 
 4. Untuk integrasi LLM, isi `LLM_API_KEY` di `.env` — **tanya langsung ke Kamal ([@Pardofel1s](https://github.com/Pardofel1s))** lewat chat pribadi. Jangan di-commit dan jangan ditempel di grup/issue/PR. Pengaturan Ollama lokal memakai variabel `OLLAMA_*`. Untuk Senopati langsung, atur `OLLAMA_ENABLED=false`. Tanpa key, workspace dan scan tetap jalan; yang butuh key hanya `/agent`, `/api/chat-ai`, dan Analisis AI.
 5. Jalankan:
@@ -324,7 +320,7 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
 
 **Scan dan agent berjalan di queue.** Kalau tidak memakai `composer run dev`, jalankan dua terminal: `php artisan serve` dan `php artisan queue:work`. Tanpa worker, scan tertahan di status *Antrean* dan agent tidak pernah menjawab.
 
-Alur demo singkat: Client login, mendaftarkan target, membuat profil pribadi, dan membuka hasil miliknya jika sudah ada. Admin masuk untuk memverifikasi target dan mengelola whitelist di Katalog tool. Gunakan API chat teks untuk demo chat dengan akun Client. Role bawaan tidak mendapat izin untuk menjalankan scan atau agent bertool.
+Alur demo singkat: login client → **Pemindaian baru** → pilih `Jejaksa Local` + profil *Web Lengkap* → lihat temuan → **Buat laporan** → **Analisis AI**; lalu buka `/agent` dan minta "Periksa header keamanan HTTP dan flag cookie pada target ini". Target baru milik client harus diverifikasi Admin dulu, dan host-nya harus aktif di whitelist (Katalog tool).
 
 Jika muncul `Vite manifest not found`, jalankan `npm ci` lalu `npm run build` dari folder yang berisi `artisan` dan `package.json`. Kode FE berada di `resources/`; hasil build dibuat di `public/build/`.
 
@@ -389,7 +385,6 @@ Di `/agent`, pilih model lalu klik **Sesi baru**. Pilihannya Qwen 3.5 35B (defau
 git switch main && git pull
 git switch -c feat/be1-chat-models
 # ...kerja, commit...
-
 git push -u origin feat/be1-chat-models
 gh pr create --fill
 ```

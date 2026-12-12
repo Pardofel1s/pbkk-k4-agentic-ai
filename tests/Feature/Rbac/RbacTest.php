@@ -57,7 +57,9 @@ describe('accounts', function () {
 
         expect(Role::query()->orderBy('name')->pluck('name')->all())->toBe(['admin', 'client'])
             ->and($client->can('profiles.create'))->toBeTrue()
-            ->and($client->can('scans.run'))->toBeFalse();
+            ->and($client->can('scans.run'))->toBeTrue()
+            ->and($client->can('chat.use'))->toBeTrue()
+            ->and($client->can('targets.view-any'))->toBeFalse();
     });
 
     it('refuses to create the admin without ADMIN_PASSWORD', function () {
@@ -91,8 +93,8 @@ describe('accounts', function () {
         expect($user->getRoleNames()->all())->toBe(['client'])
             ->and($user->ownsTarget($target->id))->toBeTrue()
             ->and($user->can('targets.view-any'))->toBeFalse()
-            ->and($user->can('scans.run'))->toBeFalse()
-            ->and($user->can('chat.use'))->toBeFalse()
+            ->and($user->can('scans.run'))->toBeTrue()
+            ->and($user->can('chat.use'))->toBeTrue()
             ->and(Role::query()->orderBy('name')->pluck('name')->all())->toBe(['admin', 'client']);
     });
 
@@ -158,7 +160,7 @@ describe('targets', function () {
 
 describe('testing results', function () {
     it('requires both scan permission and ownership of a verified target', function () {
-        $operator = userWithRole('client')->givePermissionTo('scans.run');
+        $operator = userWithRole('client');
         $client = userWithRole('client');
         $foreignScan = Scan::factory()->for(targetOf($client))->create();
 
@@ -166,7 +168,6 @@ describe('testing results', function () {
             ->and($operator->can('create', [Scan::class, targetOf($operator, Target::PENDING)]))->toBeFalse()
             ->and($operator->can('create', [Scan::class, targetOf($client)]))->toBeFalse()
             ->and($operator->can('update', $foreignScan))->toBeFalse()
-            ->and($client->can('create', [Scan::class, targetOf($client)]))->toBeFalse()
             ->and(seededAdmin()->can('create', [Scan::class, targetOf($client)]))->toBeFalse();
     });
 

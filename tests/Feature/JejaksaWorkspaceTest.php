@@ -67,7 +67,7 @@ test('every workspace page renders real data for each role without demo placehol
 test('clients cannot access another client records using URLs or workspace actions', function () {
     ['scan' => $scan, 'finding' => $finding, 'report' => $report, 'target' => $target, 'client' => $owner] = workspaceFixture();
     $session = ChatSession::factory()->for($owner)->create();
-    $this->actingAs(workspaceUser('client')->givePermissionTo('scans.run', 'chat.use'));
+    $this->actingAs(workspaceUser('client'));
 
     foreach (["targets/{$target->id}", "scans/{$scan->id}", "findings/{$finding->id}", "reports/{$report->id}", "executions/{$scan->id}", "chat-sessions/{$session->id}"] as $path) {
         $this->get('/'.$path)->assertForbidden();
@@ -145,7 +145,7 @@ test('test account passwords are stored encrypted and never rendered', function 
 
 test('the scan wizard queues a real scan only on verified targets after acknowledgement', function () {
     Bus::fake();
-    $client = workspaceUser('client')->givePermissionTo('scans.run');
+    $client = workspaceUser('client');
     $pending = Target::factory()->for($client)->create(['status_verifikasi' => Target::PENDING]);
     $target = Target::factory()->for($client)->create(['status_verifikasi' => Target::VERIFIED]);
     $profile = ScanProfile::factory()->create(['pengaturan' => ['tools' => ['check_security_headers']]]);
@@ -163,7 +163,7 @@ test('the scan wizard queues a real scan only on verified targets after acknowle
 
 test('rejects a private profile ID in the wizard or scan action', function () {
     Bus::fake();
-    $client = workspaceUser('client')->givePermissionTo('scans.run');
+    $client = workspaceUser('client');
     $owner = workspaceUser('client');
     $target = Target::factory()->for($client)->create(['status_verifikasi' => Target::VERIFIED]);
     $foreign = $owner->scanProfiles()->create(['nama' => 'Profil B pribadi', 'tipe' => 'quick']);
@@ -187,7 +187,7 @@ test('permitted owners cancel running scans and re-test completed ones', functio
     Bus::fake();
     ['scan' => $scan, 'client' => $client] = workspaceFixture();
     $running = Scan::factory()->for($scan->target)->for($scan->scanProfile)->create(['status' => Scan::RUNNING]);
-    $this->actingAs($client->givePermissionTo('scans.run'));
+    $this->actingAs($client);
 
     Volt::test('pages.workspace', ['area' => 'scans', 'record' => (string) $running->id])->call('cancelScan');
     expect($running->fresh()->status)->toBe(Scan::CANCELLED);

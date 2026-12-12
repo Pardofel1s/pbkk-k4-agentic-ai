@@ -30,7 +30,7 @@
     </div>
 @else
     @php($active = in_array($item->status, ['queued', 'running'], true))
-    @php($canRun = auth()->user()->can('create', [App\Models\Scan::class, $item->target]))
+    @php($canRun = $item->scanProfile !== null && auth()->user()->can('create', [App\Models\Scan::class, $item->target]))
     <div @if($active) wire:poll.3s @endif>
         <a href="{{ route('scans.index') }}" wire:navigate class="text-link">← Semua pemindaian</a>
         <div class="page-head mt-4">

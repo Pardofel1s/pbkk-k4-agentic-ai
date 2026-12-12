@@ -31,8 +31,8 @@ Kode **hanya mengecek permission** (`can('scans.run')`, middleware `can:`), tida
 | `users.manage`: kelola pengguna, katalog tool dan whitelist | ✓ | |
 | `targets.create` | ✓ langsung verified | ✓ pending |
 | `targets.verify`, `targets.view-any` | ✓ | |
-| `scans.run`, `chat.use`: scan dan agent otomatis | | |
-| `chat.text`: chat teks lewat API | | ✓ |
+| `scans.run`: scan ke target terverifikasi | | ✓ milik sendiri |
+| `chat.use`: agent `/agent` dan API chat | | ✓ milik sendiri |
 | `chat.view-any`: baca riwayat sesi untuk audit | ✓ | |
 | `findings.manage`, `reports.generate`, `profiles.create` | | ✓ milik sendiri |
 | `reports.view` | ✓ | ✓ milik sendiri |
@@ -46,11 +46,11 @@ Kode **hanya mengecek permission** (`can('scans.run')`, middleware `can:`), tida
 | Data | client |
 |---|---|
 | Target, scope rules, akun uji miliknya | lihat (edit/hapus hanya saat belum verified) |
-| Scan miliknya | lihat status, progres, aktivitas tool dan detail eksekusi |
+| Scan miliknya | jalankan, batalkan, re-test (target terverifikasi); lihat status, progres, aktivitas tool dan detail eksekusi |
 | Temuan miliknya | lihat dan tinjau status |
 | Laporan dan sertifikat | buat laporan dari scan miliknya yang selesai, lihat dan unduh hasil miliknya |
 | Komentar di finding / report miliknya | tulis & hapus komentar sendiri |
-| Sesi chat | lihat riwayat miliknya |
+| Sesi chat | buat, kirim pesan, lihat riwayat miliknya |
 | Profil scan | buat profil pribadi. Lihat profil bawaan dan profil miliknya |
 
 ## Kepemilikan → Policy

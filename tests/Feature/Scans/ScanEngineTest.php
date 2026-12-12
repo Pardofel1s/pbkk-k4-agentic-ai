@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 
 function scanClient(): User
 {
-    return User::factory()->create()->assignRole('client')->givePermissionTo('scans.run');
+    return User::factory()->create()->assignRole('client');
 }
 
 function scanTarget(?User $owner = null, string $status = Target::VERIFIED): Target

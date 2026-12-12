@@ -53,7 +53,7 @@
                 @foreach([
                     ['Mendaftarkan target', 'Ya (langsung terverifikasi)', 'Ya (menunggu verifikasi)'],
                     ['Memverifikasi target', 'Ya', '—'],
-                    ['Menjalankan scan & agent AI', '—', 'Memerlukan izin khusus'],
+                    ['Menjalankan scan & agent AI', '—', 'Milik sendiri'],
                     ['Meninjau temuan, membuat laporan dan profil', '—', 'Milik sendiri'],
                     ['Melihat laporan & sertifikat', 'Ya', 'Milik sendiri'],
                     ['Berkomentar di temuan & laporan', '—', 'Milik sendiri'],

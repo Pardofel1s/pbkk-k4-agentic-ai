@@ -8,12 +8,12 @@ use Livewire\Volt\Volt;
 
 function agentClient(): User
 {
-    return User::factory()->create()->assignRole('client')->givePermissionTo('scans.run', 'chat.use');
+    return User::factory()->create()->assignRole('client');
 }
 
-function demoTarget(): Target
+function demoTarget(?User $owner = null): Target
 {
-    return Target::factory()->create([
+    return Target::factory()->for($owner ?? User::factory())->create([
         'base_url' => 'http://localhost:8000',
         'status_verifikasi' => Target::VERIFIED,
     ]);
@@ -45,7 +45,7 @@ function fakeAgentConversation(): void
 
 it('runs a full live agent turn: prompt, tool call, answer', function () {
     $user = agentClient();
-    $target = demoTarget();
+    $target = demoTarget($user);
     fakeAgentConversation();
 
     $this->actingAs($user);
@@ -67,7 +67,7 @@ it('runs a full live agent turn: prompt, tool call, answer', function () {
 
 it('renders agent markdown but strips raw html from the llm', function () {
     $user = agentClient();
-    demoTarget();
+    demoTarget($user);
     $session = $user->chatSessions()->create(['model_llm' => 'qwen3:14b']);
     $session->chatMessages()->create([
         'role' => 'assistant',
@@ -89,7 +89,7 @@ it('is reachable only by users who may chat', function () {
     $this->actingAs(agentClient());
     Volt::test('agent.chat')->call('startSession')->assertOk();
 
-    $this->actingAs(User::factory()->create()->assignRole('client'));
+    $this->actingAs(User::query()->firstWhere('email', config('auth.admin.email')));
     Volt::test('agent.chat')->call('startSession')->assertForbidden();
 });
 

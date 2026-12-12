@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Queue;
 beforeEach(function () {
     config()->set('llm.base_url', 'https://llm.test/v1');
 
-    $this->client = User::factory()->create()->assignRole('client')->givePermissionTo('scans.run', 'chat.use');
-    $this->target = Target::factory()->create(['status_verifikasi' => Target::VERIFIED]);
+    $this->client = User::factory()->create()->assignRole('client');
+    $this->target = Target::factory()->for($this->client)->create(['status_verifikasi' => Target::VERIFIED]);
     $this->session = ChatSession::factory()->for($this->client)->create();
     $this->session->chatMessages()->create(['role' => 'user', 'isi' => 'Halo']);
 });

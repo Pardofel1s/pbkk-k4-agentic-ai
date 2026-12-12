@@ -14,8 +14,8 @@ use Illuminate\Validation\ValidationException;
 beforeEach(function () {
     Queue::fake();
 
-    $this->client = User::factory()->create()->assignRole('client')->givePermissionTo('scans.run', 'chat.use');
-    $this->target = Target::factory()->create(['status_verifikasi' => Target::VERIFIED]);
+    $this->client = User::factory()->create()->assignRole('client');
+    $this->target = Target::factory()->for($this->client)->create(['status_verifikasi' => Target::VERIFIED]);
     $this->session = ChatSession::factory()->for($this->client)->create();
     $this->start = app(StartAgentTurn::class);
 });
@@ -69,23 +69,30 @@ describe('refused requests save and queue nothing', function () {
         Queue::assertNothingPushed();
     });
 
-    it('refuses users without chat.use and scans.run', function () {
-        $client = User::factory()->create()->assignRole('client');
-        $session = ChatSession::factory()->for($client)->create();
+    it('refuses users without chat.use and scans.run, such as the admin', function () {
+        $admin = User::query()->firstWhere('email', config('auth.admin.email'));
+        $session = ChatSession::factory()->for($admin)->create();
 
-        expect(fn () => $this->start->handle($client, $session, $this->target, 'Cek header'))
+        expect(fn () => $this->start->handle($admin, $session, $this->target, 'Cek header'))
+            ->toThrow(AuthorizationException::class);
+    });
+
+    it("refuses another client's verified target", function () {
+        $target = Target::factory()->create(['status_verifikasi' => Target::VERIFIED]);
+
+        expect(fn () => $this->start->handle($this->client, $this->session, $target, 'Cek header'))
             ->toThrow(AuthorizationException::class);
     });
 
     it('refuses targets that are not verified', function (string $status) {
-        $target = Target::factory()->create(['status_verifikasi' => $status]);
+        $target = Target::factory()->for($this->client)->create(['status_verifikasi' => $status]);
 
         expect(fn () => $this->start->handle($this->client, $this->session, $target, 'Cek header'))
             ->toThrow(AuthorizationException::class);
     })->with([Target::PENDING, Target::REJECTED]);
 
     it("refuses another user's chat session", function () {
-        $otherSession = ChatSession::factory()->for(User::factory()->create()->assignRole('client')->givePermissionTo('scans.run', 'chat.use'))->create();
+        $otherSession = ChatSession::factory()->for(User::factory()->create()->assignRole('client'))->create();
 
         expect(fn () => $this->start->handle($this->client, $otherSession, $this->target, 'Cek header'))
             ->toThrow(AuthorizationException::class);

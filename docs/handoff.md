@@ -61,7 +61,7 @@ Satu sesi terhubung ke satu target dan bisa berisi beberapa scan, termasuk uji u
 
 ### Tahap 1: dua peran, Client langsung scan
 
-- [ ] **1.1 Dikerjakan sebagian di branch lokal.** Role lama dipindahkan ke Client dan akses lintas akun dibatasi. Pemberian izin scan dan agent otomatis ke role Client belum dikerjakan.
+- [ ] **1.1 Selesai di branch lokal `feat/be1-client-roles`, belum di-push.** Role lama dipindahkan ke Client, Client mendapat scan dan agent untuk target miliknya, dan akses lintas akun dibatasi. (BE-1, menyentuh file FE dan BE-2)
 - [ ] 1.2 Hapus verifikasi target; host di luar whitelist ditolak saat target dibuat dan saat scan. (BE-1, FE)
 - [ ] 1.3 Uji ulang hanya menutup temuan kalau tool pemeriksanya berhasil jalan. (BE-2)
 - [ ] 1.4 Sertifikat terbit otomatis untuk Client kalau syaratnya terpenuhi. (BE-1, FE)
@@ -90,16 +90,17 @@ Tahap ini selesai kalau Client bisa dari URL sampai sertifikat tanpa Admin, dan 
 
 ## 4. Tugas 1.1: role dan kepemilikan data
 
-**Target rancangan:** Client mengerjakan pengujian dan mengakses data miliknya. Implementasi lokal menghapus role lama dan memisahkan kepemilikan. Izin scan dan agent otomatis belum diberikan ke role bawaan.
+**Hasil akhir:** tidak ada lagi role Analyst. Client bisa scan, chat AI, membuat profil scan, menilai temuan, dan membuat laporan, semuanya hanya untuk data miliknya.
 
 Aturan yang harus berlaku:
 
-- `RolesAndAdminSeeder` hanya berisi `admin` dan `client`. Client menerima izin untuk membuat profil pribadi, meninjau temuan, membuat laporan, dan memakai chat teks API.
+- `RolesAndAdminSeeder` hanya berisi `admin` dan `client`. Client menerima izin kerja Analyst, **kecuali** `targets.view-any`. API chat (`/api/chat-ai`) juga memerlukan `chat.use`, jadi Admin ditolak.
+- Pagar scan tidak berubah: target harus milik sendiri, sudah diverifikasi Admin, dan host-nya aktif di whitelist.
 - Akun Analyst lama menjadi Client dan role lamanya hilang. Aman dijalankan berulang karena seeder jalan setiap aplikasi desktop dibuka.
-- `ScanPolicy::create` dan `update`, serta `FindingPolicy::update`, mengecek kepemilikan target. Saat ini ketiganya hanya mengecek permission.
-- Pilihan target di `/agent` hanya berisi target milik pengguna. Saat ini semua target `verified` muncul.
-- Jejak tool (`executions` dan tab Aktivitas tool) bisa dibuka pemilik scan. Saat ini syaratnya `targets.view-any`.
-- `scan_profiles` belum punya pemilik. Profil bawaan terlihat semua orang, profil buatan Client hanya terlihat dan bisa dipakai pembuatnya, termasuk kalau ID-nya dikirim langsung.
+- `ScanPolicy::create` dan `update`, serta `FindingPolicy::update`, mengecek kepemilikan target. Aksi Livewire dan job mengikuti policy yang sama.
+- Pilihan target di `/agent` hanya berisi target milik pengguna. Target harus tetap terverifikasi.
+- Jejak tool (`executions` dan tab Aktivitas tool) bisa dibuka pemilik scan. Akses lintas akun diperiksa melalui policy scan.
+- `scan_profiles` menyimpan pemilik profil pribadi. Profil bawaan terlihat semua orang, profil buatan Client hanya terlihat dan bisa dipakai pembuatnya, termasuk kalau ID-nya dikirim langsung.
 - Job di queue tetap mengecek izin ulang.
 - Form pendaftaran Analyst dihapus.
 
@@ -135,9 +136,9 @@ Tanpa queue worker, scan tertahan di antrean dan AI tidak menjawab. `composer ru
 ### Upgrade tugas 1.1
 
 - Jalankan `php artisan migrate` dan `php artisan db:seed --class=RolesAndAdminSeeder`. Akun lama berganti role dengan ID, login, dan data yang sama. Seeder boleh dijalankan ulang.
-- Profil lama tidak mencatat pemilik. Baris lama dipertahankan untuk referensi scan, tapi tidak bisa dipilih atau dipakai ulang. Seeder membuat ulang profil bawaan sebagai entri terpisah. Client dapat membuat profil pengganti dari Katalog profil.
+- Profil lama tidak mencatat pemilik. Baris lama dipertahankan untuk referensi scan, tapi tidak bisa dipilih atau dipakai ulang. Seeder membuat ulang profil bawaan sebagai entri terpisah. Client dapat membuat profil pengganti dari Profil scan.
 - Untuk demo baru gunakan `DEMO_CLIENT_PASSWORD`. Konfigurasi masih membaca `DEMO_ANALYST_PASSWORD` jika variabel baru kosong. Akun demo lama tetap memakai email dan kata sandi lamanya. Instalasi baru membuat `client-demo@example.test`.
-- Aksi Livewire dan job harus mengecek kepemilikan di server. Pakai `ScanProfile::visibleTo($user)` untuk daftar profil dan pemilihan ID. Client dapat memakai API chat teks, meninjau temuan dan membuat laporan miliknya. Role bawaan tidak mendapat izin scan atau agent otomatis.
+- Aksi Livewire dan job harus mengecek kepemilikan di server. Pakai `ScanProfile::visibleTo($user)` untuk daftar profil dan pemilihan ID. Client hanya boleh scan dan chat untuk data miliknya.
 
 ### Pembagian file
 
@@ -148,6 +149,12 @@ Tanpa queue worker, scan tertahan di antrean dan AI tidak menjawab. `composer ru
 | `app/Services/`, `app/Tools/`, `app/Jobs/`, `config/llm.php` | BE-2, @build-zaidana |
 
 Kabari pemiliknya sebelum push kalau file mereka ikut berubah.
+
+**File lintas area yang berubah di 1.1**
+
+- FE `resources/views/livewire/`: `pages/workspace.blade.php`, `agent/chat.blade.php`, dan `layout/navigation.blade.php`.
+- FE `resources/views/jejaksa/`: `findings.blade.php`, `reports.blade.php`, `report-export.blade.php`, `scan-profiles.blade.php`, `scans.blade.php`, `targets.blade.php`, `users.blade.php`, `partials/scan-table.blade.php`, dan `partials/target-form.blade.php`. Juga `resources/views/welcome.blade.php`.
+- BE-2 `app/Actions/`: `StartScan.php`, `GenerateReport.php`, dan penghapusan action pendaftaran role lama. Juga `app/Jobs/RunScan.php`, `app/Services/Agent/StartAgentTurn.php`, dan `app/Services/Scan/FindingRules.php`.
 
 ### Langkah tiap tugas
 
