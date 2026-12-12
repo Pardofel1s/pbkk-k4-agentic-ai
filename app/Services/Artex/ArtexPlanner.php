@@ -28,7 +28,6 @@ class ArtexPlanner
         private readonly LlmClient $llm,
         private readonly ToolRegistry $registry,
         private readonly DualGraphBuilder $graph,
-        private readonly PromptInjectionGuard $guard,
     ) {
     }
 

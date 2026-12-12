@@ -18,6 +18,7 @@ Semua halaman workspace sudah memakai **data dan aksi nyata** (database + policy
 | Laporan | Setiap versi disimpan sebagai snapshot HTML (bisa diunduh/dicetak ke PDF). Tombol **Analisis AI** meminta LLM merangkum prioritas perbaikan dan menyimpannya sebagai komentar laporan. |
 | Sertifikat | Admin menerbitkan "Sertifikat Lulus Uji Penetrasi" untuk re-test selesai tanpa temuan `open`/`confirmed`. |
 | Asisten AI (`/agent`) | Agent tool-calling live; `/chat` lama dialihkan ke sini. |
+| ARTEX Orchestrator (`/artex`) | Orkestrator DAST multi-siklus (Planner → Worker, Asset & Exploration Graph, persetujuan manusia opsional, anggaran token, deny-path, sinkronisasi otomatis ke `scans` & `findings`). |
 | Profil scan, katalog tool, jenis kerentanan, pengguna, pengaturan | Analyst membuat profil scan; admin mengaktifkan/menonaktifkan tool dan mendaftarkan analyst; pengaturan menampilkan status layanan dari konfigurasi server (tanpa menampilkan key). |
 
 Menu menyesuaikan permission role (client tidak melihat scan wizard, agent, profil, dan tool). Akses ke data orang lain menghasilkan 403/404.

@@ -30,7 +30,8 @@ class DualGraphBuilder
      */
     public function seedTargetSurface(ArtexMission $mission): ArtexGraphNode
     {
-        $target = $mission->target()->with('targetScopeRules')->firstOrFail();
+        $mission->loadMissing('target.targetScopeRules');
+        $target = $mission->target;
 
         $rootNode = $this->upsertNode($mission, ArtexGraphNode::GRAPH_ASSET, 'target:root', [
             'kind' => 'target',

@@ -72,6 +72,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<ArtexMission, $this>
+     */
+    public function artexMissions(): HasMany
+    {
+        return $this->hasMany(ArtexMission::class);
+    }
+
+    /**
      * Ownership checks query by id instead of walking relations, so policies
      * stay safe under preventLazyLoading() when called inside loops.
      */
