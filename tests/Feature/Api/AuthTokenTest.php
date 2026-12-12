@@ -4,7 +4,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
-    $this->user = User::factory()->create(['email' => 'client@example.com']);
+    $this->user = User::factory()->create(['email' => 'client@example.com'])->assignRole('client');
 });
 
 it('issues a bearer token for valid credentials', function () {
