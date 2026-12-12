@@ -23,6 +23,7 @@
         'code' => 'M8 5l-6 7 6 7 M16 5l6 7-6 7 M14 3l-4 18',
         'link' => 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
         'play' => 'M8 4l12 8-12 8z', 'lock' => 'M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4',
+        'graph' => 'M6 6m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M18 6m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M12 18m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M8.5 6h7 M7.3 8.1l3.4 7.8 M16.7 8.1l-3.4 7.8',
     ];
 @endphp
 <svg {{ $attributes }} width="{{ $size }}" height="{{ $size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ $paths[$name] ?? $paths['grid'] }}" /></svg>

@@ -404,6 +404,30 @@ Kontrak yang sudah disediakan:
 - `App\Tools\Tool` — interface setiap tool: `name()`, `description()`, `parameters()` (JSON Schema), `handle()`.
 - `App\Tools\ToolRegistry` — singleton dari `config('llm.tools')`; `schemas()` menghasilkan field `tools` untuk request LLM, `get($name)` menolak tool yang tidak terdaftar.
 
+### Orkestrasi Multi-Agent ARTEX (`/artex`)
+
+Selain chat agent tunggal di `/agent`, Jejaksa mengadaptasi pola arsitektur **ARTEX** (Planner–Worker + Dual-Graph + Human-in-the-Loop Approval + Prompt-Injection Guard) secara native di Laravel tanpa keluar dari stack proyek maupun memasang tool ofensif pihak ketiga:
+
+```mermaid
+flowchart TD
+    UI["Console Livewire (/artex)"] --> Start["StartArtexMission (RBAC + lock per target)"]
+    Start --> Job["Job RunArtexMission (Queue)"]
+    Job --> Orch["ArtexOrchestrator (multi-siklus + anggaran waktu)"]
+    Orch --> Planner["ArtexPlanner (LlmClient → JSON intents)"]
+    Planner -->|"Opsional jeda"| Approve["Persetujuan Manusia (awaiting_approval)"]
+    Planner --> Worker["ArtexWorker"]
+    Approve --> Worker
+    Worker --> Exec["ToolExecutor + TargetScope (9 tool OWASP WSTG)"]
+    Exec --> Rules["FindingRules + PromptInjectionGuard"]
+    Rules --> Graph["DualGraphBuilder: Asset Graph & Exploration Graph"]
+    Graph -->|"Konteks siklus berikut"| Planner
+    Graph --> Summary["Ringkasan Eksekutif Markdown"]
+```
+
+- **Model & skema:** `ArtexMission`, `ArtexIntent`, `ArtexGraphNode`, `ArtexGraphEdge` (`create_artex_tables`), dilindungi `ArtexMissionPolicy` (`chat.use` + `scans.run` + target `verified`, admin audit read-only via `chat.view-any`).
+- **Service:** `app/Services/Artex/` (`ArtexOrchestrator`, `ArtexPlanner`, `ArtexWorker`, `DualGraphBuilder`, `PromptInjectionGuard`), `app/Actions/StartArtexMission.php`, `app/Jobs/RunArtexMission.php`.
+- **UI & uji:** `resources/views/livewire/artex/console.blade.php` (`/artex`), `tests/Feature/Artex/ArtexOrchestratorTest.php`.
+
 ## Tugas Week 9 (kumpul link repo di LMS H-1 Pertemuan 10)
 
 **BE-1 — @Pardofel1s**

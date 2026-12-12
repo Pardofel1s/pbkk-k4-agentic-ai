@@ -21,13 +21,13 @@ new class extends Component
         <div class="workspace-picker"><span class="flex h-8 w-8 items-center justify-center rounded-md border border-teal-700 bg-teal-950 text-teal-200"><x-jejaksa.icon name="shield" size="17" /></span><div><div class="text-xs font-semibold">Jejaksa Lab</div><div class="text-[10px] muted capitalize">Workspace {{ $user->getRoleNames()->implode(', ') }}</div></div></div>
         <nav aria-label="Navigasi workspace" class="flex-1 overflow-y-auto">
             @foreach([
-                'Workspace' => [['dashboard','grid','Ringkasan',true],['targets.index','target','Target',$user->can('viewAny', App\Models\Target::class)],['scans.index','scan','Pemindaian',true],['findings.index','shield','Temuan',true],['agent.chat','sparkles','Asisten AI',$user->can('create', App\Models\ChatSession::class)]],
+                'Workspace' => [['dashboard','grid','Ringkasan',true],['targets.index','target','Target',$user->can('viewAny', App\Models\Target::class)],['scans.index','scan','Pemindaian',true],['findings.index','shield','Temuan',true],['agent.chat','sparkles','Asisten AI',$user->can('create', App\Models\ChatSession::class)],['artex.console','graph','ARTEX Orchestrator',$user->can('viewAny', App\Models\ArtexMission::class)]],
                 'Output' => [['reports.index','file','Laporan',true],['certificates.index','award','Sertifikat',true]],
                 'Konfigurasi' => [['scan-profiles.index','settings','Profil scan',$user->can('targets.view-any')],['tools.index','tool','Katalog tool',$user->can('targets.view-any')],['vulnerability-types.index','code','Jenis kerentanan',true],['users.index','users','Pengguna & akses',true]],
             ] as $group => $items)
                 <p class="nav-group">{{ $group }}</p>
                 @foreach(array_filter($items, fn ($item) => $item[3]) as [$route, $icon, $label])
-                    @php($active = request()->routeIs(in_array($route, ['dashboard', 'agent.chat'], true) ? $route : str_replace('.index', '.*', $route)))
+                    @php($active = request()->routeIs(in_array($route, ['dashboard', 'agent.chat', 'artex.console'], true) ? $route : str_replace('.index', '.*', $route)))
                     <a href="{{ route($route) }}" wire:navigate class="nav-item {{ $active ? 'active' : '' }}" @if($active) aria-current="page" @endif><x-jejaksa.icon :name="$icon" size="18" /><span>{{ $label }}</span></a>
                 @endforeach
             @endforeach
