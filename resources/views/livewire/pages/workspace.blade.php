@@ -7,6 +7,7 @@ use App\Actions\IssueCertificate;
 use App\Actions\RegisterAnalyst;
 use App\Actions\StartScan;
 use App\Actions\VerifyTarget;
+use App\Models\AllowedHost;
 use App\Models\Certificate;
 use App\Models\Comment;
 use App\Models\Finding;
@@ -24,6 +25,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -40,6 +42,7 @@ new #[Layout('layouts.app')] class extends Component {
     #[Url(as: 'q', except: '')] public string $search = '';
     #[Url(except: '')] public string $filter = '';
     public string $notice = '';
+    public string $newAllowedHost = '';
     public array $targetForm = ['nama' => '', 'base_url' => '', 'lingkungan' => 'staging', 'include' => '', 'exclude' => ''];
     public array $accountForm = ['label_role' => 'nasabah', 'username' => '', 'password' => ''];
     public array $profileForm = ['nama' => '', 'tipe' => 'quick', 'deskripsi' => '', 'tools' => []];
@@ -146,7 +149,11 @@ new #[Layout('layouts.app')] class extends Component {
             'executions' => ['toolCalls' => $item->toolCalls()->with('tool')->oldest('id')->get()],
             'certificates' => $this->certificateData(),
             'scan-profiles' => ['profiles' => ScanProfile::query()->withCount('scans')->orderBy('nama')->get(), 'toolNames' => array_keys(app(ToolRegistry::class)->all())],
-            'tools' => ['tools' => $this->toolRows()],
+            'tools' => [
+                'tools' => $this->toolRows(),
+                'allowedHosts' => auth()->user()->can('users.manage') ? AllowedHost::query()->orderBy('host')->get() : collect(),
+            ],
+            'settings' => ['activeAllowedHosts' => AllowedHost::query()->where('is_active', true)->orderBy('host')->pluck('host')],
             'vulnerability-types' => ['types' => VulnerabilityType::query()
                 ->withCount(['findings' => fn (Builder $q) => $q->whereIn('scan_id', $this->visibleScans()->select('scans.id'))])
                 ->when($this->search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('nama', 'like', "%{$this->search}%")
@@ -490,6 +497,36 @@ new #[Layout('layouts.app')] class extends Component {
         $user = $register->handle(auth()->user(), $this->userForm);
         $this->userForm = ['name' => '', 'email' => '', 'password' => '', 'password_confirmation' => ''];
         $this->notice = "Analyst {$user->email} didaftarkan.";
+    }
+
+    public function addAllowedHost(): void
+    {
+        Gate::authorize('users.manage');
+        $this->newAllowedHost = AllowedHost::normalize($this->newAllowedHost);
+
+        if (! AllowedHost::isValidHost($this->newAllowedHost)) {
+            throw ValidationException::withMessages([
+                'newAllowedHost' => 'Masukkan nama host atau alamat IP tanpa skema, path, port, atau wildcard.',
+            ]);
+        }
+
+        $allowedHost = AllowedHost::query()->firstOrCreate(['host' => $this->newAllowedHost], ['is_active' => true]);
+
+        if (! $allowedHost->wasRecentlyCreated) {
+            throw ValidationException::withMessages(['newAllowedHost' => 'Host ini sudah terdaftar.']);
+        }
+
+        $this->reset('newAllowedHost');
+        $this->resetValidation('newAllowedHost');
+        $this->notice = "Host {$allowedHost->host} ditambahkan.";
+    }
+
+    public function setAllowedHostStatus(int $id, bool $active): void
+    {
+        Gate::authorize('users.manage');
+        $allowedHost = AllowedHost::query()->findOrFail($id);
+        $allowedHost->update(['is_active' => $active]);
+        $this->notice = "Host {$allowedHost->host} ".($active ? 'diaktifkan.' : 'dinonaktifkan.');
     }
 
     public function deleteUser(int $id): void

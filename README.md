@@ -163,11 +163,15 @@ Catatan gateway: endpoint `senopati.its.ac.id` sempat down (HTTP 504). Gateway S
 Variabel lain yang relevan:
 
 ```dotenv
-# Host yang boleh disentuh tool (scan & agent). Host di luar daftar selalu ditolak TargetScope.
-LLM_TOOL_ALLOWED_HOSTS=localhost,127.0.0.1,sch-schemacrypt.vercel.app,female-dat-economy-characteristics.trycloudflare.com
+# Host awal yang ditambahkan seeder jika belum terdaftar (opsional).
+LLM_TOOL_ALLOWED_HOSTS=localhost,127.0.0.1
 # Matikan Debugbar saat demo: bar-nya menutupi tombol di bagian bawah layar.
 DEBUGBAR_ENABLED=false
 ```
+
+Admin mengelola izin host di **Katalog tool → Whitelist host**. Masukkan nama host atau alamat IP saja. Setiap subdomain didaftarkan sendiri. Nonaktifkan entri untuk mencabut izin. Daftar aktif tersedia di **Pengaturan**.
+
+Untuk instalasi web yang sudah ada, jalankan `php artisan migrate` lalu `php artisan db:seed --class=RolesAndAdminSeeder` agar daftar dari `LLM_TOOL_ALLOWED_HOSTS` diimpor. NativePHP menjalankan seeder tersebut saat dibuka. Seeder hanya menambahkan host yang belum terdaftar dan mempertahankan status setiap entri. Untuk merilis pembaruan desktop pada instalasi lama, naikkan `NATIVEPHP_APP_VERSION` agar migrasi SQLite dijalankan.
 
 Beberapa model qwen3 di gateway kadang menyelipkan "proses berpikir" di dalam `content` yang diakhiri `</think>`. `ChatResponse::fromArray()` membuang semua teks sampai `</think>` terakhir, jadi jawaban yang disimpan dan ditampilkan bersih. Batasan: potongan live di `/api/chat-ai/stream` belum difilter.
 
@@ -195,7 +199,7 @@ Prinsipnya: LLM boleh salah *bicara*, tetapi tidak boleh salah *berbuat*. Batas 
 |---|---|---|
 | Siapa | Hanya analyst (`chat.use`, `scans.run`) pada target `verified`; dicek ulang di job | `StartAgentTurn`, `StartScan`, `ScanPolicy`, `RunAgentTurn`, `RunScan` |
 | Alat apa | Hanya tool terdaftar dan aktif di katalog | `config/llm.php` (`tools`), `ToolExecutor` |
-| Ke mana | Skema http/https, port sama dengan target, host di `LLM_TOOL_ALLOWED_HOSTS`, host target atau aturan *include*; *exclude* selalu menang; redirect juga dicek | `TargetScope` |
+| Ke mana | Skema http/https, port sama dengan target, host cocok persis dengan entri aktif di `allowed_hosts`, host target atau aturan *include*. Aturan *exclude* selalu menang dan redirect juga dicek. Daftar kosong menolak semua host. | `TargetScope` |
 | Berapa banyak | Maks. 5 langkah dan 420 detik per giliran agent, 120 detik per tool, satu giliran per sesi, prompt maks. 4000/1000 karakter | `config/llm.php`, `AgentLoop`, `StartAgentTurn`, `ChatAiRequest` |
 | Jejak | Setiap pemanggilan tool tercatat di `tool_calls` | `ToolExecutor` |
 | Topik (OOT) | System prompt DAST — hanya lapisan lunak, bisa dijebol jailbreak (lihat tabel model) | `config/llm.php` (`system_prompt`), `AgentLoop::systemPrompt()` |
@@ -254,7 +258,7 @@ Kami berperan sebagai vendor DAST pihak ketiga untuk portal web fintech hipoteti
 
 Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah re-test lulus (`certificates`) — lihat [ERD](#erd).
 
-> **Batasan etis:** tool hanya boleh diarahkan ke target yang kita miliki atau punya izin tertulis (allowlist `LLM_TOOL_ALLOWED_HOSTS` + `target_scope_rules`). Untuk demo pakai aplikasi target dummy di lingkungan lokal, bukan sistem orang lain.
+> **Batasan etis:** tool hanya boleh diarahkan ke target yang kita miliki atau punya izin tertulis, sesuai entri aktif di `allowed_hosts` dan aturan `target_scope_rules`. Untuk demo pakai aplikasi target dummy di lingkungan lokal.
 
 ## Stack
 
@@ -474,7 +478,7 @@ Rubrik UAS: demo **wajib** dari binary NativePHP (bukan browser), prompt → fun
 
 ## Pertanyaan terbuka
 
-- ~~Aplikasi target dummy untuk demo~~ — terjawab: seeder menyediakan target milik tim (`Jejaksa Local` di `http://localhost:8000`, `SchemaCrypt` di Vercel, dan aplikasi lewat Cloudflare Tunnel). URL trycloudflare berubah setiap tunnel di-restart; perbarui seeder dan `LLM_TOOL_ALLOWED_HOSTS` bila berubah.
+- ~~Aplikasi target dummy untuk demo~~ — terjawab: seeder menyediakan target milik tim (`Jejaksa Local` di `http://localhost:8000`, `SchemaCrypt` di Vercel, dan aplikasi lewat Cloudflare Tunnel). Jika hostname tunnel berubah, perbarui target dan daftar izin host di Katalog tool.
 
 ## RBAC
 
@@ -520,6 +524,13 @@ erDiagram
     targets |o--o{ tool_calls : loggable
     findings |o--o{ tool_calls : loggable
 
+    allowed_hosts {
+        bigint id PK
+        string host UK
+        boolean is_active
+        timestamp created_at
+        timestamp updated_at
+    }
     users {
         bigint id PK
         string name

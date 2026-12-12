@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AllowedHost;
 use App\Models\Target;
 use App\Models\User;
 use App\Services\Scan\FindingRules;
@@ -8,7 +9,8 @@ use App\Tools\ToolContext;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
-    config()->set('llm.allowed_hosts', ['shop.example.test', 'other.test']);
+    AllowedHost::factory()->create(['host' => 'shop.example.test']);
+    AllowedHost::factory()->create(['host' => 'other.test']);
     $this->travelTo('2026-11-24 00:00:00');
 
     $this->context = new ToolContext(
@@ -68,7 +70,7 @@ it('flags an old protocol and an expired, self-signed certificate for another ho
 });
 
 it('does not let a wildcard cover a deeper subdomain', function () {
-    config()->set('llm.allowed_hosts', ['a.shop.example.test']);
+    AllowedHost::factory()->create(['host' => 'a.shop.example.test']);
     $context = new ToolContext(User::factory()->create(), Target::factory()->create(['base_url' => 'https://a.shop.example.test']));
 
     $result = tlsTool('TLSv1.3', certificate())->handle(['url' => 'https://a.shop.example.test'], $context);
@@ -77,7 +79,6 @@ it('does not let a wildcard cover a deeper subdomain', function () {
 });
 
 it('skips plain http targets', function () {
-    config()->set('llm.allowed_hosts', ['localhost']);
     $context = new ToolContext(User::factory()->create(), Target::factory()->create(['base_url' => 'http://localhost:8000']));
 
     expect((new CheckTlsTool())->handle(['url' => 'http://localhost:8000'], $context))->toContain('plain HTTP');

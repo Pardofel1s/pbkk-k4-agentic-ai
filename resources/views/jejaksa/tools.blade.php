@@ -5,6 +5,31 @@
     </div>
 </div>
 <div class="info-box mb-6">Tool nonaktif ditolak oleh scan dan agent AI. Semua tool hanya mengirim request ke host di dalam scope target.</div>
+@can('users.manage')
+    <section class="panel mb-6 p-6" aria-labelledby="allowed-hosts-heading">
+        <h2 id="allowed-hosts-heading" class="font-semibold">Whitelist host</h2>
+        <form wire:submit="addAllowedHost" class="mt-4 flex flex-wrap items-end gap-3">
+            <div class="field min-w-0 grow">
+                <label for="new-allowed-host">Nama host atau alamat IP</label>
+                <input id="new-allowed-host" type="text" wire:model="newAllowedHost" placeholder="app.example.test" required>
+            </div>
+            <button type="submit" class="btn-primary" wire:loading.attr="disabled">Tambah host</button>
+        </form>
+        <ul class="mt-4 divide-y divide-slate-700">
+            @forelse($allowedHosts as $allowedHost)
+                <li wire:key="allowed-host-{{ $allowedHost->id }}" class="flex flex-wrap items-center gap-3 py-3">
+                    <span class="mono grow break-all text-sm">{{ $allowedHost->host }}</span>
+                    <x-jejaksa.badge :value="$allowedHost->is_active ? 'active' : 'inactive'" />
+                    <button type="button" class="btn-secondary text-xs" wire:loading.attr="disabled" wire:click="setAllowedHostStatus({{ $allowedHost->id }}, {{ $allowedHost->is_active ? 'false' : 'true' }})">
+                        {{ $allowedHost->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                    </button>
+                </li>
+            @empty
+                <li class="py-3 text-sm muted">Belum ada host terdaftar.</li>
+            @endforelse
+        </ul>
+    </section>
+@endcan
 <div class="grid gap-5 lg:grid-cols-3">
     @foreach($tools as $tool)
         <article class="panel flex flex-col p-6">

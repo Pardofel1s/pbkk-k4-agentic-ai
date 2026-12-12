@@ -78,10 +78,11 @@ comments: id, user_id (FK cascade), commentable_type, commentable_id, isi (text)
 
 ## Seeder & admin di aplikasi desktop
 
-- `RolesAndAdminSeeder` — role, permission, dan 1 admin. Idempotent (`firstOrCreate`), dibutuhkan di semua lingkungan.
+- `RolesAndAdminSeeder` menyiapkan role, permission, 1 admin, dan memanggil `AllowedHostSeeder`. Seeder host mengimpor nilai awal `LLM_TOOL_ALLOWED_HOSTS` melalui `firstOrCreate`, sehingga host yang sudah dinonaktifkan tetap nonaktif.
 - `DatabaseSeeder` — memanggil `RolesAndAdminSeeder`, lalu data dummy (development saja).
 - Kredensial admin dari `.env`: `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Kalau `ADMIN_PASSWORD` kosong, seeder gagal dengan pesan jelas (tidak ada password default di kode).
 - `.exe` NativePHP: migration jalan otomatis, seeder **tidak** → `NativeAppServiceProvider::boot()` memanggil `RolesAndAdminSeeder` setiap app menyala. Isi `ADMIN_*` di `.env` sebelum `php artisan native:build`.
+- Di Katalog tool, izin `users.manage` diperlukan untuk menambah host atau mengubah statusnya. `TargetScope` memeriksa entri aktif di database setiap kali memeriksa URL.
 
 ## Pembagian kerja
 
