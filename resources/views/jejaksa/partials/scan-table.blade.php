@@ -13,7 +13,7 @@
                 <tr>
                     <td>
                         <a class="row-title" href="{{ route('scans.show', $scan) }}" wire:navigate>{{ $scan->target->nama }}</a>
-                        <p class="mt-1 text-[10px] muted">#{{ $scan->id }} · {{ $scan->scanProfile?->nama ?? 'Profil tidak tersedia' }}{{ $scan->retest_of_id ? ' · re-test #'.$scan->retest_of_id : '' }}</p>
+                        <p class="mt-1 text-[10px] muted">#{{ $scan->id }} · {{ $scan->scanProfile->nama }}{{ $scan->retest_of_id ? ' · re-test #'.$scan->retest_of_id : '' }}</p>
                     </td>
                     <td><x-jejaksa.badge :value="$scan->status" /></td>
                     <td class="text-xs muted whitespace-nowrap">{{ $scan->created_at->translatedFormat('d M Y, H:i') }}</td>

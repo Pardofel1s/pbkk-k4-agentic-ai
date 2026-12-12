@@ -35,7 +35,7 @@ class GenerateReport
 
         Storage::disk('local')->put($path, view('jejaksa.report-export', [
             'report' => $report,
-            'scan' => $scan->load(['target', 'scanProfile' => fn ($query) => $query->visibleTo($user)]),
+            'scan' => $scan->load(['target', 'scanProfile']),
             'findings' => $scan->findings()->with('vulnerabilityType')->get(),
         ])->render());
 

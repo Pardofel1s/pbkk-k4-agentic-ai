@@ -64,7 +64,7 @@
                 <h2 class="mt-3 text-3xl font-semibold tracking-tight">{{ $scan->target->nama }}</h2>
                 <p class="mt-3 text-sm muted">{{ $scan->target->base_url }}</p>
                 <div class="mt-8 grid gap-6 border-y border-slate-700 py-6 text-sm sm:grid-cols-3">
-                    <div><p class="text-xs muted">Profil scan</p><p class="mt-2">{{ $scan->scanProfile?->nama ?? 'Tidak tersedia' }}</p></div>
+                    <div><p class="text-xs muted">Profil scan</p><p class="mt-2">{{ $scan->scanProfile->nama }}</p></div>
                     <div><p class="text-xs muted">Jumlah temuan</p><p class="mt-2">{{ $findings->count() }} temuan</p></div>
                     <div><p class="text-xs muted">Scan sumber</p><a href="{{ route('scans.show', $scan) }}" class="text-link mt-2 inline-block" wire:navigate>#{{ $scan->id }} ↗</a></div>
                 </div>

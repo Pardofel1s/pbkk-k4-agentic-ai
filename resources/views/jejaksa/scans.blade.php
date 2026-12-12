@@ -30,7 +30,8 @@
     </div>
 @else
     @php($active = in_array($item->status, ['queued', 'running'], true))
-    @php($canRun = $item->scanProfile !== null && auth()->user()->can('create', [App\Models\Scan::class, $item->target]))
+    @php($canRun = auth()->user()->can('create', [App\Models\Scan::class, $item->target]))
+    @php($reusable = $item->scanProfile->isVisibleTo(auth()->user()))
     <div @if($active) wire:poll.3s @endif>
         <a href="{{ route('scans.index') }}" wire:navigate class="text-link">← Semua pemindaian</a>
         <div class="page-head mt-4">
@@ -39,13 +40,13 @@
                     <h1 class="page-title">{{ $item->target->nama }}</h1>
                     <x-jejaksa.badge :value="$item->status" />
                 </div>
-                <p class="page-description">#{{ $item->id }} · {{ $item->scanProfile?->nama ?? 'Profil tidak tersedia' }} · {{ $item->created_at->translatedFormat('d M Y, H:i') }}</p>
+                <p class="page-description">#{{ $item->id }} · {{ $item->scanProfile->nama }} · {{ $item->created_at->translatedFormat('d M Y, H:i') }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 @can('update', $item)
                     @if($active)
                         <button wire:loading.attr="disabled" type="button" class="btn-danger" wire:click="cancelScan" wire:confirm="Batalkan scan ini? Tool yang sedang berjalan diselesaikan dulu.">Batalkan scan</button>
-                    @elseif($canRun)
+                    @elseif($canRun && $reusable)
                         <button wire:loading.attr="disabled" type="button" class="btn-secondary" wire:click="retryScan">{{ $item->status === 'completed' ? 'Re-test' : 'Jalankan ulang' }}</button>
                     @endif
                 @endcan
@@ -56,6 +57,9 @@
                 @endcan
             </div>
         </div>
+        @if(! $active && $canRun && ! $reusable)
+            <div class="info-box mb-5">{{ App\Models\ScanProfile::NOT_REUSABLE }}</div>
+        @endif
         <section class="panel mb-6 p-5">
             <div>
                 <p class="text-sm font-semibold">{{ match($item->status) {
@@ -85,7 +89,7 @@
                     <section class="panel p-6">
                         <h2 class="font-semibold">Jejak pengujian</h2>
                         <div class="mt-6">
-                            <div class="activity-item"><p class="text-sm">Scan dibuat</p><p class="mt-1 text-xs muted">{{ $item->created_at->translatedFormat('d M Y, H:i:s') }} · {{ $item->scanProfile?->nama ?? 'Profil tidak tersedia' }}</p></div>
+                            <div class="activity-item"><p class="text-sm">Scan dibuat</p><p class="mt-1 text-xs muted">{{ $item->created_at->translatedFormat('d M Y, H:i:s') }} · profil {{ $item->scanProfile->nama }}</p></div>
                             @if($item->started_at)
                                 <div class="activity-item"><p class="text-sm">Tool dijalankan ke target</p><p class="mt-1 text-xs muted">{{ $item->target->base_url }}</p></div>
                             @endif
@@ -132,7 +136,7 @@
                     <dl class="grid gap-6 sm:grid-cols-2 text-sm">
                         @foreach([
                             'Target' => $item->target->base_url,
-                            'Profil' => $item->scanProfile ? $item->scanProfile->nama.' ('.$item->scanProfile->tipe.')' : 'Tidak tersedia',
+                            'Profil' => $item->scanProfile->nama.' ('.$item->scanProfile->tipe.')',
                             'Tool' => implode(', ', $item->scanProfile->pengaturan['tools'] ?? []) ?: '—',
                             'Akun uji' => $item->targetTestAccount ? $item->targetTestAccount->username.' ('.$item->targetTestAccount->label_role.')' : 'Tanpa akun · pengujian publik',
                         ] as $label => $value)

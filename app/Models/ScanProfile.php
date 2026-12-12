@@ -16,6 +16,8 @@ class ScanProfile extends Model
     /** @use HasFactory<ScanProfileFactory> */
     use HasFactory;
 
+    public const NOT_REUSABLE = 'Scan ini tidak bisa di-re-test atau dijalankan ulang karena profilnya dibuat sebelum profil punya pemilik. Buat pemindaian baru dengan profil bawaan atau profil Anda sendiri.';
+
     /**
      * Get the attributes that should be cast.
      *

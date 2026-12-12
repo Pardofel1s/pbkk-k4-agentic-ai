@@ -103,9 +103,9 @@ new #[Layout('layouts.app')] class extends Component {
 
         $item = match ($this->area) {
             'targets' => Target::query()->with(['targetScopeRules', 'targetTestAccounts', 'user'])->find($this->record),
-            'scans', 'executions' => Scan::query()->with(['target', 'scanProfile' => fn ($query) => $query->visibleTo(auth()->user()), 'targetTestAccount', 'retestOf', 'certificate'])->find($this->record),
-            'findings' => Finding::query()->with(['scan.target', 'vulnerabilityType'])->find($this->record),
-            'reports' => Report::query()->with(['scan.target', 'scan.scanProfile' => fn ($query) => $query->visibleTo(auth()->user())])->find($this->record),
+            'scans', 'executions' => Scan::query()->with(['target', 'scanProfile', 'targetTestAccount', 'retestOf', 'certificate'])->find($this->record),
+            'findings' => Finding::query()->with(['scan.target', 'scan.scanProfile', 'vulnerabilityType'])->find($this->record),
+            'reports' => Report::query()->with(['scan.target', 'scan.scanProfile'])->find($this->record),
             default => abort(404),
         };
 
@@ -187,8 +187,7 @@ new #[Layout('layouts.app')] class extends Component {
     /** @return Builder<Scan> */
     private function visibleScans(): Builder
     {
-        return Scan::query()->with(['target', 'scanProfile' => fn ($query) => $query->visibleTo(auth()->user())])
-            ->whereIn('target_id', $this->visibleTargets()->select('id'));
+        return Scan::query()->with(['target', 'scanProfile'])->whereIn('target_id', $this->visibleTargets()->select('id'));
     }
 
     /** @return Builder<Finding> */
@@ -423,6 +422,7 @@ new #[Layout('layouts.app')] class extends Component {
     {
         $scan = $this->item();
         abort_unless(in_array($scan->status, [Scan::COMPLETED, Scan::FAILED, Scan::CANCELLED], true), 422);
+        $this->ensureProfileReusable($scan);
 
         $new = $start->handle(auth()->user(), $scan->target, $scan->scan_profile_id, $scan->target_test_account_id,
             $scan->status === Scan::COMPLETED ? $scan : $scan->retestOf);
@@ -464,8 +464,22 @@ new #[Layout('layouts.app')] class extends Component {
     {
         $finding = $this->item();
         $scan = $finding->scan;
+        $this->ensureProfileReusable($scan);
         $new = $start->handle(auth()->user(), $scan->target, $scan->scan_profile_id, $scan->target_test_account_id, $scan);
         $this->redirectRoute('scans.show', ['record' => $new->id], navigate: true);
+    }
+
+    /**
+     * A scan may use a profile its owner can no longer pick (made before profiles
+     * had owners): say so instead of letting StartScan answer 403.
+     */
+    private function ensureProfileReusable(Scan $scan): void
+    {
+        Gate::authorize('create', [Scan::class, $scan->target]);
+
+        if (! $scan->scanProfile->isVisibleTo(auth()->user())) {
+            throw ValidationException::withMessages(['scan' => ScanProfile::NOT_REUSABLE]);
+        }
     }
 
     public function addComment(): void
