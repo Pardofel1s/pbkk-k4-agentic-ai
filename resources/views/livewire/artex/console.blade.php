@@ -301,7 +301,7 @@ new #[Layout('layouts.app')] class extends Component
                             default => 'neutral',
                         };
                     @endphp
-                    <span class="hidden truncate text-xs font-medium text-slate-200 md:inline">Misi #{{ $mission->id }} · {{ $mission->target?->nama }}</span>
+                    <span class="hidden truncate text-xs font-medium text-neutral-200 md:inline">Misi #{{ $mission->id }} · {{ $mission->target?->nama }}</span>
                     <x-jejaksa.badge :value="$missionTone" :label="$mission->status" />
                 @endif
             </div>
@@ -309,12 +309,12 @@ new #[Layout('layouts.app')] class extends Component
             <div class="flex shrink-0 items-center gap-2">
                 @if($mission !== null)
                     @if($mission->scan_id !== null)
-                        <a href="{{ route('scans.show', ['record' => $mission->scan_id]) }}" wire:navigate class="rounded-lg border border-slate-700/80 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-medium text-teal-200 hover:border-teal-500">
+                        <a href="{{ route('scans.show', ['record' => $mission->scan_id]) }}" wire:navigate class="rounded-lg border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-[11px] font-medium text-neutral-200 hover:border-neutral-500 hover:text-white">
                             Buka Scan #{{ $mission->scan_id }} ({{ $syncedFindingsCount }})
                         </a>
                     @endif
                     @if($mission->isActive() && auth()->user()->can('update', $mission))
-                        <button type="button" wire:click="cancelMission" wire:loading.attr="disabled" class="rounded-lg border border-rose-500/50 bg-rose-950/40 px-2.5 py-1.5 text-[11px] font-medium text-rose-200 hover:bg-rose-950/70">
+                        <button type="button" wire:click="cancelMission" wire:loading.attr="disabled" class="rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-1.5 text-[11px] font-medium text-neutral-200 hover:border-neutral-400 hover:text-white">
                             Batalkan
                         </button>
                     @endif
@@ -322,7 +322,7 @@ new #[Layout('layouts.app')] class extends Component
                         type="button"
                         @click="inspectorOpen = !inspectorOpen"
                         class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors"
-                        :class="inspectorOpen ? 'border-teal-600/80 bg-teal-950/50 text-teal-200' : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'"
+                        :class="inspectorOpen ? 'border-neutral-500 bg-neutral-800 text-white' : 'border-neutral-800 bg-neutral-900 text-neutral-300 hover:border-neutral-600'"
                         :aria-expanded="inspectorOpen"
                     >
                         <x-jejaksa.icon name="graph" size="13" />
@@ -333,14 +333,14 @@ new #[Layout('layouts.app')] class extends Component
         </header>
 
         @if($mission !== null)
-            <div class="h-0.5 w-full bg-slate-900" role="progressbar" aria-valuenow="{{ $mission->progress }}" aria-valuemin="0" aria-valuemax="100">
-                <div class="h-full bg-teal-400 transition-all duration-300" style="width: {{ $mission->progress }}%"></div>
+            <div class="h-0.5 w-full bg-neutral-900" role="progressbar" aria-valuenow="{{ $mission->progress }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="h-full bg-white transition-all duration-300" style="width: {{ $mission->progress }}%"></div>
             </div>
 
             <div class="ai-stream">
                 <div class="ai-stream-inner space-y-6">
                     @if($notice !== '')
-                        <div role="status" class="flex items-center justify-between gap-3 rounded-xl border border-teal-800/70 bg-teal-950/30 px-3.5 py-2 text-xs text-teal-200">
+                        <div role="status" class="flex items-center justify-between gap-3 rounded-xl border border-neutral-700 bg-neutral-900 px-3.5 py-2 text-xs text-neutral-200">
                             <span>{{ $notice }}</span>
                             <button type="button" wire:click="$set('notice', '')" aria-label="Tutup notifikasi">
                                 <x-jejaksa.icon name="close" size="14" />
@@ -359,7 +359,7 @@ new #[Layout('layouts.app')] class extends Component
                             <span>{{ number_format($mission->tokens_used) }}/{{ number_format($mission->token_budget) }} tok</span>
                             @if(! empty($mission->deny_paths))
                                 <span>·</span>
-                                <span class="text-rose-300/90">deny: {{ implode(', ', $mission->deny_paths) }}</span>
+                                <span class="text-neutral-300">deny: {{ implode(', ', $mission->deny_paths) }}</span>
                             @endif
                         </div>
                     </div>
@@ -373,39 +373,38 @@ new #[Layout('layouts.app')] class extends Component
                             <div class="min-w-0 flex-1 space-y-3">
                                 @foreach($intentsByCycle as $cycleNum => $cycleIntents)
                                     <div wire:key="cycle-group-{{ $cycleNum }}" class="space-y-2">
-                                        <div class="flex items-center gap-2 text-[11px] font-medium text-slate-400">
-                                            <span class="mono uppercase tracking-wider text-teal-300/90">Siklus {{ $cycleNum }}/{{ $mission->max_cycles }}</span>
-                                            <span class="text-slate-700">·</span>
+                                        <div class="flex items-center gap-2 text-[11px] font-medium text-neutral-400">
+                                            <span class="mono uppercase tracking-wider text-neutral-200">Siklus {{ $cycleNum }}/{{ $mission->max_cycles }}</span>
+                                            <span class="text-neutral-700">·</span>
                                             <span>{{ $cycleIntents->count() }} tool</span>
                                         </div>
 
                                         @foreach($cycleIntents as $intent)
                                             @php
                                                 $stepDot = match ($intent->status) {
-                                                    \App\Models\ArtexIntent::COMPLETED => 'bg-emerald-400',
-                                                    \App\Models\ArtexIntent::RUNNING, \App\Models\ArtexIntent::CLAIMED => 'bg-teal-400 animate-ping',
-                                                    \App\Models\ArtexIntent::PENDING => 'bg-amber-400',
-                                                    \App\Models\ArtexIntent::FAILED => 'bg-rose-400',
-                                                    default => 'bg-slate-500',
+                                                    \App\Models\ArtexIntent::COMPLETED => 'bg-white',
+                                                    \App\Models\ArtexIntent::RUNNING, \App\Models\ArtexIntent::CLAIMED => 'bg-neutral-200 animate-ping',
+                                                    \App\Models\ArtexIntent::PENDING => 'bg-neutral-400',
+                                                    default => 'bg-neutral-600',
                                                 };
                                             @endphp
                                             <details wire:key="artex-intent-{{ $intent->id }}" class="ai-tool-step">
                                                 <summary>
                                                     <div class="flex min-w-0 items-center gap-2.5">
                                                         <span class="h-2 w-2 shrink-0 rounded-full {{ $stepDot }}"></span>
-                                                        <span class="mono font-semibold text-teal-200">{{ $intent->tool_name }}</span>
-                                                        <span class="truncate text-slate-300">{{ $intent->title }}</span>
+                                                        <span class="mono font-semibold text-white">{{ $intent->tool_name }}</span>
+                                                        <span class="truncate text-neutral-300">{{ $intent->title }}</span>
                                                     </div>
                                                     <div class="flex shrink-0 items-center gap-2 text-[11px] mono">
                                                         @if($intent->duration_ms !== null)
                                                             <span class="muted">{{ $intent->duration_ms }} ms</span>
                                                         @endif
-                                                        <span class="rounded-full border border-slate-700/80 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300">{{ $intent->status }}</span>
+                                                        <span class="rounded-full border border-neutral-800 bg-neutral-900 px-2 py-0.5 text-[10px] text-neutral-300">{{ $intent->status }}</span>
                                                         @if($mission->status === \App\Models\ArtexMission::AWAITING_APPROVAL && $intent->status === \App\Models\ArtexIntent::PENDING && auth()->user()->can('update', $mission))
                                                             <button
                                                                 type="button"
                                                                 wire:click.stop="skipIntent({{ $intent->id }})"
-                                                                class="rounded-md border border-slate-700 px-2 py-0.5 text-[10px] text-slate-300 hover:border-rose-400 hover:text-rose-200"
+                                                                class="rounded-md border border-neutral-700 px-2 py-0.5 text-[10px] text-neutral-300 hover:border-white hover:text-white"
                                                             >
                                                                 Lewati
                                                             </button>
@@ -413,18 +412,18 @@ new #[Layout('layouts.app')] class extends Component
                                                     </div>
                                                 </summary>
 
-                                                <div class="space-y-2 border-t border-slate-800/90 bg-[#070d18] px-3.5 py-3 text-xs">
-                                                    <p class="mono text-[11px] text-slate-400">{{ $intent->pillar }} · {{ $intent->target_url }}@if($intent->worker_name) · {{ $intent->worker_name }}@endif</p>
+                                                <div class="space-y-2 border-t border-neutral-800 bg-[#080808] px-3.5 py-3 text-xs">
+                                                    <p class="mono text-[11px] text-neutral-400">{{ $intent->pillar }} · {{ $intent->target_url }}@if($intent->worker_name) · {{ $intent->worker_name }}@endif</p>
                                                     @if($intent->rationale)
-                                                        <p class="text-slate-300">{{ $intent->rationale }}</p>
+                                                        <p class="text-neutral-300">{{ $intent->rationale }}</p>
                                                     @endif
                                                     @if($intent->result_summary)
-                                                        <p class="text-teal-200">{{ $intent->result_summary }}</p>
+                                                        <p class="text-neutral-100">{{ $intent->result_summary }}</p>
                                                     @endif
                                                     @if($intent->toolCall?->hasil)
-                                                        <pre class="max-h-56 overflow-auto rounded-lg border border-slate-800/80 bg-[#050a12] p-3 text-[11px] leading-relaxed text-slate-300">{{ Str::limit(($intent->toolCall->hasil['output'] ?? json_encode($intent->toolCall->hasil)), 1600) }}</pre>
+                                                        <pre class="max-h-56 overflow-auto rounded-lg border border-neutral-800 bg-[#040404] p-3 text-[11px] leading-relaxed text-neutral-300">{{ Str::limit(($intent->toolCall->hasil['output'] ?? json_encode($intent->toolCall->hasil)), 1600) }}</pre>
                                                     @elseif($intent->error_msg)
-                                                        <p class="text-rose-300">{{ $intent->error_msg }}</p>
+                                                        <p class="text-neutral-200">{{ $intent->error_msg }}</p>
                                                     @endif
                                                 </div>
                                             </details>
@@ -433,9 +432,9 @@ new #[Layout('layouts.app')] class extends Component
                                 @endforeach
 
                                 @if($mission->status === \App\Models\ArtexMission::AWAITING_APPROVAL && auth()->user()->can('update', $mission))
-                                    <div class="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4">
-                                        <p class="text-xs font-semibold text-amber-200">Menunggu persetujuan sebelum Worker mengeksekusi tool</p>
-                                        <p class="mt-1 text-xs text-slate-300">Tinjau intent di atas, klik <strong>Lewati</strong> jika ada yang tidak diperlukan, lalu lanjutkan.</p>
+                                    <div class="rounded-xl border border-neutral-600 bg-neutral-900 p-4">
+                                        <p class="text-xs font-semibold text-white">Menunggu persetujuan sebelum Worker mengeksekusi tool</p>
+                                        <p class="mt-1 text-xs text-neutral-300">Tinjau intent di atas, klik <strong>Lewati</strong> jika ada yang tidak diperlukan, lalu lanjutkan.</p>
                                         <div class="mt-3 flex flex-wrap items-center gap-2">
                                             <button type="button" wire:click="approveMission" wire:loading.attr="disabled" class="btn-primary !min-h-[34px] !px-3.5 !py-1.5 text-xs">
                                                 <x-jejaksa.icon name="check" size="14" />Setujui &amp; Jalankan Worker
@@ -455,7 +454,7 @@ new #[Layout('layouts.app')] class extends Component
                             <span class="ai-assistant-avatar animate-pulse" aria-hidden="true">
                                 <x-jejaksa.icon name="sparkles" size="15" />
                             </span>
-                            <div class="pt-1 text-xs text-slate-300">
+                            <div class="pt-1 text-xs text-neutral-300">
                                 @if($mission->status === \App\Models\ArtexMission::PLANNING)
                                     Planner sedang menyusun intent siklus {{ $mission->current_cycle }}…
                                 @elseif($mission->status === \App\Models\ArtexMission::RUNNING)
@@ -468,7 +467,7 @@ new #[Layout('layouts.app')] class extends Component
                     @endif
 
                     @if($mission->error_msg)
-                        <div role="alert" class="rounded-xl border border-rose-500/50 bg-rose-950/35 px-4 py-3 text-xs text-rose-200">
+                        <div role="alert" class="rounded-xl border border-neutral-600 bg-neutral-900 px-4 py-3 text-xs text-neutral-100">
                             {{ $mission->error_msg }}
                         </div>
                     @endif
@@ -479,11 +478,11 @@ new #[Layout('layouts.app')] class extends Component
                                 <x-jejaksa.icon name="sparkles" size="15" />
                             </span>
                             <div class="min-w-0 flex-1">
-                                <div class="chat-md text-[14.5px] leading-relaxed text-slate-200">{!! Str::markdown($mission->summary, ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}</div>
-                                <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-800/80 pt-3 text-[11px] muted mono">
+                                <div class="chat-md text-[14.5px] leading-relaxed text-neutral-200">{!! Str::markdown($mission->summary, ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}</div>
+                                <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-neutral-800 pt-3 text-[11px] muted mono">
                                     <button type="button" @click="inspectorOpen = true" class="text-link">Asset ({{ $assetCount }}) · Exploration ({{ $explorationCount }})</button>
                                     <span>·</span>
-                                    <span class="{{ ($syncedFindingsCount > 0 || $findingCount > 0) ? 'text-amber-300' : 'text-emerald-300' }}">{{ $mission->scan_id ? $syncedFindingsCount : $findingCount }} temuan</span>
+                                    <span class="text-neutral-200">{{ $mission->scan_id ? $syncedFindingsCount : $findingCount }} temuan</span>
                                     @if($mission->scan_id)
                                         <span>·</span>
                                         <a href="{{ route('scans.show', ['record' => $mission->scan_id]) }}" wire:navigate class="text-link">Scan #{{ $mission->scan_id }} →</a>
@@ -497,23 +496,23 @@ new #[Layout('layouts.app')] class extends Component
         @else
             <div class="ai-stream flex items-center justify-center">
                 <div class="ai-stream-inner flex flex-col items-center py-8 text-center">
-                    <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-teal-700/70 bg-teal-950/50 text-teal-300">
+                    <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-neutral-800 bg-neutral-900 text-white">
                         <x-jejaksa.icon name="graph" size="22" />
                     </div>
-                    <h1 class="text-2xl font-semibold tracking-tight text-slate-100 md:text-3xl">Apa yang ingin diaudit hari ini?</h1>
+                    <h1 class="text-2xl font-semibold tracking-tight text-white md:text-3xl">Apa yang ingin diaudit hari ini?</h1>
                     <p class="mt-2 max-w-md text-sm muted">
                         Planner memecah objektif DAST menjadi langkah Worker, memetakan Dual-Graph, lalu mencatat temuan ke Jejaksa.
                     </p>
 
                     @can('create', \App\Models\ArtexMission::class)
                         <div class="mt-6 flex flex-wrap justify-center gap-2">
-                            <button type="button" wire:click="applyPreset('surface')" class="rounded-full border border-slate-700/90 bg-slate-900/70 px-3.5 py-2 text-xs text-slate-200 hover:border-teal-500/80 hover:text-teal-200">
+                            <button type="button" wire:click="applyPreset('surface')" class="rounded-full border border-neutral-800 bg-neutral-900 px-3.5 py-2 text-xs text-neutral-200 hover:border-neutral-500 hover:text-white">
                                 Audit permukaan &amp; header HTTP
                             </button>
-                            <button type="button" wire:click="applyPreset('config')" class="rounded-full border border-slate-700/90 bg-slate-900/70 px-3.5 py-2 text-xs text-slate-200 hover:border-teal-500/80 hover:text-teal-200">
+                            <button type="button" wire:click="applyPreset('config')" class="rounded-full border border-neutral-800 bg-neutral-900 px-3.5 py-2 text-xs text-neutral-200 hover:border-neutral-500 hover:text-white">
                                 Cek konfigurasi server &amp; TLS
                             </button>
-                            <button type="button" wire:click="applyPreset('runtime')" class="rounded-full border border-slate-700/90 bg-slate-900/70 px-3.5 py-2 text-xs text-slate-200 hover:border-teal-500/80 hover:text-teal-200">
+                            <button type="button" wire:click="applyPreset('runtime')" class="rounded-full border border-neutral-800 bg-neutral-900 px-3.5 py-2 text-xs text-neutral-200 hover:border-neutral-500 hover:text-white">
                                 Uji runtime, cookie &amp; CSRF
                             </button>
                         </div>
@@ -540,10 +539,10 @@ new #[Layout('layouts.app')] class extends Component
                         @keydown.meta.enter.prevent="$el.closest('form').requestSubmit()"
                     ></textarea>
 
-                    @error('objective')<p class="px-1 pb-2 text-xs text-rose-300">{{ $message }}</p>@enderror
-                    @error('targetId')<p class="px-1 pb-2 text-xs text-rose-300">{{ $message }}</p>@enderror
+                    @error('objective')<p class="px-1 pb-2 text-xs text-neutral-200">{{ $message }}</p>@enderror
+                    @error('targetId')<p class="px-1 pb-2 text-xs text-neutral-200">{{ $message }}</p>@enderror
 
-                    <div x-cloak x-show="openOptions" class="mb-2.5 grid gap-3 rounded-xl border border-slate-800 bg-[#09111f] p-3 text-xs sm:grid-cols-3">
+                    <div x-cloak x-show="openOptions" class="mb-2.5 grid gap-3 rounded-xl border border-neutral-800 bg-[#0a0a0a] p-3 text-xs sm:grid-cols-3">
                         <div>
                             <label for="artex-cycles" class="mb-1 block text-[11px] muted">Maksimum siklus</label>
                             <select id="artex-cycles" wire:model="maxCycles" class="!py-1.5 text-xs">
@@ -565,11 +564,11 @@ new #[Layout('layouts.app')] class extends Component
                             <input id="artex-deny-paths" type="text" wire:model="denyPathsInput" class="!py-1.5 text-xs mono" placeholder="/logout, /delete, /transfer">
                         </div>
                         <div class="flex flex-wrap items-center gap-5 pt-1 sm:col-span-3">
-                            <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                            <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-neutral-300">
                                 <input type="checkbox" wire:model="syncToFindings" class="h-3.5 w-3.5 rounded">
                                 <span>Catat ke Scan &amp; Findings</span>
                             </label>
-                            <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                            <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-neutral-300">
                                 <input type="checkbox" wire:model="requireApproval" class="h-3.5 w-3.5 rounded">
                                 <span>Persetujuan manusia sebelum Worker jalan</span>
                             </label>
@@ -595,7 +594,7 @@ new #[Layout('layouts.app')] class extends Component
                             <button
                                 type="button"
                                 @click="openOptions = !openOptions"
-                                class="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-[#0a1322] px-3 py-1 text-xs text-slate-300 hover:border-teal-500/70 hover:text-teal-200"
+                                class="inline-flex items-center gap-1.5 rounded-full border border-neutral-800 bg-[#0c0c0c] px-3 py-1 text-xs text-neutral-300 hover:border-neutral-500 hover:text-white"
                                 :aria-expanded="openOptions"
                             >
                                 <x-jejaksa.icon name="settings" size="13" />
@@ -628,7 +627,7 @@ new #[Layout('layouts.app')] class extends Component
     {{-- Hidden-by-default Right Inspector Drawer (opens on demand) --}}
     @if($mission !== null)
         <aside x-cloak x-show="inspectorOpen" class="ai-drawer" aria-label="Inspector Dual-Graph dan Traffic Log">
-            <div class="flex items-center justify-between border-b border-slate-800/80 px-4 pt-2">
+            <div class="flex items-center justify-between border-b border-neutral-800 px-4 pt-2">
                 <div class="flex items-center gap-4" role="tablist">
                     <button type="button" role="tab" wire:click="switchGraphTab('asset')" aria-selected="{{ ($workerTab === 'pipeline' && $graphTab === 'asset') ? 'true' : 'false' }}" class="tab text-xs {{ ($workerTab === 'pipeline' && $graphTab === 'asset') ? 'active' : '' }}">
                         Asset ({{ $assetCount }})
@@ -648,16 +647,16 @@ new #[Layout('layouts.app')] class extends Component
             <div class="flex-1 space-y-2.5 overflow-y-auto p-3.5">
                 @if($workerTab === 'traffic')
                     @forelse($mission->intents as $intent)
-                        <div wire:key="artex-traffic-{{ $intent->id }}" class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs">
+                        <div wire:key="artex-traffic-{{ $intent->id }}" class="rounded-xl border border-neutral-800 bg-[#0b0b0b] p-3 text-xs">
                             <div class="flex items-center justify-between gap-2 mono">
-                                <span class="font-semibold text-teal-200">{{ $intent->tool_name }}</span>
+                                <span class="font-semibold text-white">{{ $intent->tool_name }}</span>
                                 <span class="text-[10px] muted">{{ $intent->duration_ms !== null ? $intent->duration_ms.' ms' : $intent->status }}</span>
                             </div>
-                            <p class="mt-1 truncate mono text-[11px] text-slate-400">{{ $intent->target_url }}</p>
+                            <p class="mt-1 truncate mono text-[11px] text-neutral-400">{{ $intent->target_url }}</p>
                             @if($intent->toolCall?->hasil)
-                                <pre class="mt-2 max-h-36 overflow-auto rounded-lg bg-[#050a12] p-2 text-[11px] text-slate-300">{{ Str::limit(($intent->toolCall->hasil['output'] ?? json_encode($intent->toolCall->hasil)), 900) }}</pre>
+                                <pre class="mt-2 max-h-36 overflow-auto rounded-lg bg-[#040404] p-2 text-[11px] text-neutral-300">{{ Str::limit(($intent->toolCall->hasil['output'] ?? json_encode($intent->toolCall->hasil)), 900) }}</pre>
                             @elseif($intent->error_msg)
-                                <p class="mt-1.5 text-[11px] text-rose-300">{{ $intent->error_msg }}</p>
+                                <p class="mt-1.5 text-[11px] text-neutral-200">{{ $intent->error_msg }}</p>
                             @endif
                         </div>
                     @empty
@@ -677,11 +676,11 @@ new #[Layout('layouts.app')] class extends Component
                             type="button"
                             wire:key="graph-node-{{ $node->id }}"
                             wire:click="selectNode({{ $node->id }})"
-                            class="flex w-full items-start justify-between gap-2.5 rounded-xl border p-2.5 text-left transition-colors {{ $selectedNodeId === $node->id ? 'border-teal-500/80 bg-teal-950/35' : 'border-slate-800/90 bg-slate-900/40 hover:border-slate-600' }}"
+                            class="flex w-full items-start justify-between gap-2.5 rounded-xl border p-2.5 text-left transition-colors {{ $selectedNodeId === $node->id ? 'border-neutral-400 bg-neutral-800/80' : 'border-neutral-800 bg-[#0f0f0f] hover:border-neutral-600' }}"
                         >
                             <div class="min-w-0">
-                                <p class="mono text-[10px] uppercase tracking-wider text-teal-300/80">{{ $node->kind }}@if($node->severity) · {{ $node->severity }}@endif</p>
-                                <p class="mt-0.5 truncate text-xs font-medium text-slate-100">{{ $node->label }}</p>
+                                <p class="mono text-[10px] uppercase tracking-wider text-neutral-400">{{ $node->kind }}@if($node->severity) · {{ $node->severity }}@endif</p>
+                                <p class="mt-0.5 truncate text-xs font-medium text-neutral-100">{{ $node->label }}</p>
                             </div>
                             <x-jejaksa.badge :value="$nodeTone" :label="$node->status" />
                         </button>
@@ -690,19 +689,19 @@ new #[Layout('layouts.app')] class extends Component
                     @endforelse
 
                     @if($selectedNode !== null)
-                        <div class="rounded-xl border border-teal-700/70 bg-[#060c17] p-3 text-xs">
-                            <p class="font-semibold text-teal-200">{{ $selectedNode->label }}</p>
+                        <div class="rounded-xl border border-neutral-600 bg-[#060606] p-3 text-xs">
+                            <p class="font-semibold text-white">{{ $selectedNode->label }}</p>
                             <p class="mt-0.5 mono text-[10px] muted">{{ $selectedNode->node_key }}</p>
                             @if(! empty($selectedNode->metadata))
-                                <pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-[#040810] p-2.5 text-[11px] text-slate-300">{{ json_encode($selectedNode->metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</pre>
+                                <pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-[#030303] p-2.5 text-[11px] text-neutral-300">{{ json_encode($selectedNode->metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</pre>
                             @endif
                             @php
                                 $relatedEdges = $edges->filter(fn ($edge) => $edge->source_node_id === $selectedNode->id || $edge->target_node_id === $selectedNode->id);
                             @endphp
                             @if($relatedEdges->isNotEmpty())
-                                <div class="mt-2 space-y-1 border-t border-slate-800 pt-2 text-[10px] muted mono">
+                                <div class="mt-2 space-y-1 border-t border-neutral-800 pt-2 text-[10px] muted mono">
                                     @foreach($relatedEdges as $edge)
-                                        <p class="truncate">{{ $edge->source?->label }} <span class="text-teal-300">-[{{ $edge->relation }}]-></span> {{ $edge->target?->label }}</p>
+                                        <p class="truncate">{{ $edge->source?->label }} <span class="text-white">-[{{ $edge->relation }}]-></span> {{ $edge->target?->label }}</p>
                                     @endforeach
                                 </div>
                             @endif
@@ -711,13 +710,13 @@ new #[Layout('layouts.app')] class extends Component
                 @endif
             </div>
 
-            <div class="border-t border-slate-800/80 px-4 py-2.5 text-[11px] muted mono">
+            <div class="border-t border-neutral-800 px-4 py-2.5 text-[11px] muted mono">
                 <div class="flex items-center justify-between">
                     <span>Token</span>
-                    <span class="{{ $mission->isTokenBudgetExceeded() ? 'text-rose-300' : 'text-teal-200' }}">{{ $tokenPercent }}%</span>
+                    <span class="text-neutral-200">{{ $tokenPercent }}%</span>
                 </div>
-                <div class="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800">
-                    <div class="h-full rounded-full {{ $mission->isTokenBudgetExceeded() ? 'bg-rose-400' : 'bg-teal-400' }}" style="width: {{ $tokenPercent }}%"></div>
+                <div class="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-neutral-800">
+                    <div class="h-full rounded-full bg-white" style="width: {{ $tokenPercent }}%"></div>
                 </div>
             </div>
         </aside>

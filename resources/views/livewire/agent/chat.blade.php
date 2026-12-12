@@ -162,8 +162,8 @@ new #[Layout('layouts.app')] class extends Component
                 </div>
 
                 @if($session)
-                    <span class="hidden truncate text-xs font-medium text-slate-200 md:inline">{{ $session->judul ?? 'Sesi #'.$session->id }}</span>
-                    <span class="hidden rounded-full border border-slate-800 bg-slate-900/80 px-2.5 py-0.5 text-[11px] mono text-slate-400 sm:inline-flex">
+                    <span class="hidden truncate text-xs font-medium text-neutral-200 md:inline">{{ $session->judul ?? 'Sesi #'.$session->id }}</span>
+                    <span class="hidden rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-0.5 text-[11px] mono text-neutral-400 sm:inline-flex">
                         {{ $session->model_llm ?? config('llm.model') }}
                     </span>
                 @endif
@@ -184,7 +184,7 @@ new #[Layout('layouts.app')] class extends Component
                                 @endforeach
                             </select>
                             @error('newSessionModel')
-                                <p role="alert" class="mt-1 text-[11px] text-rose-300">{{ $message }}</p>
+                                <p role="alert" class="mt-1 text-[11px] text-neutral-200">{{ $message }}</p>
                             @enderror
                         </div>
                     @endif
@@ -194,7 +194,7 @@ new #[Layout('layouts.app')] class extends Component
                     type="button"
                     @click="codeOpen = !codeOpen"
                     class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors"
-                    :class="codeOpen ? 'border-teal-600/80 bg-teal-950/50 text-teal-200' : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'"
+                    :class="codeOpen ? 'border-neutral-500 bg-neutral-800 text-white' : 'border-neutral-800 bg-neutral-900 text-neutral-300 hover:border-neutral-600'"
                     :aria-expanded="codeOpen"
                 >
                     <x-jejaksa.icon name="code" size="13" />
@@ -206,10 +206,10 @@ new #[Layout('layouts.app')] class extends Component
         @if($session === null)
             <div class="ai-stream flex items-center justify-center">
                 <div class="ai-stream-inner flex flex-col items-center py-10 text-center">
-                    <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-teal-700/70 bg-teal-950/50 text-teal-300">
+                    <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-neutral-800 bg-neutral-900 text-white">
                         <x-jejaksa.icon name="sparkles" size="22" />
                     </div>
-                    <h2 class="text-2xl font-semibold tracking-tight text-slate-100">Mulai sesi pengujian</h2>
+                    <h2 class="text-2xl font-semibold tracking-tight text-white">Mulai sesi pengujian</h2>
                     <p class="mt-2 max-w-md text-sm muted">Buat sesi baru, pilih target berstatus verified, lalu tanyakan atau jalankan pemeriksaan keamanan web.</p>
                     @can('create', App\Models\ChatSession::class)
                         <button wire:click="startSession" wire:loading.attr="disabled" type="button" class="btn-primary mt-5 text-xs">
@@ -234,21 +234,21 @@ new #[Layout('layouts.app')] class extends Component
                                 <div class="min-w-0 flex-1 space-y-3">
                                     @if($message->isi !== '')
                                         {{-- LLM output is untrusted: raw HTML is stripped and unsafe links dropped before rendering. --}}
-                                        <div class="chat-md text-[14.5px] leading-relaxed text-slate-200">{!! \Illuminate\Support\Str::markdown($message->isi, ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}</div>
+                                        <div class="chat-md text-[14.5px] leading-relaxed text-neutral-200">{!! \Illuminate\Support\Str::markdown($message->isi, ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}</div>
                                     @endif
 
                                     @foreach($message->toolCalls as $toolCall)
                                         <details wire:key="chat-tool-{{ $toolCall->id }}" class="ai-tool-step">
                                             <summary>
                                                 <div class="flex min-w-0 items-center gap-2">
-                                                    <span class="h-2 w-2 shrink-0 rounded-full {{ $toolCall->status === 'success' ? 'bg-emerald-400' : ($toolCall->status === 'failed' ? 'bg-rose-400' : 'bg-amber-400') }}"></span>
-                                                    <span class="mono font-semibold text-teal-200">tool · {{ $toolCall->tool?->nama ?? '—' }}</span>
+                                                    <span class="h-2 w-2 shrink-0 rounded-full {{ $toolCall->status === 'success' ? 'bg-white' : ($toolCall->status === 'failed' ? 'bg-neutral-500' : 'bg-neutral-300') }}"></span>
+                                                    <span class="mono font-semibold text-white">tool · {{ $toolCall->tool?->nama ?? '—' }}</span>
                                                 </div>
                                                 <span class="mono text-[11px] muted">({{ $toolCall->status }})</span>
                                             </summary>
                                             @if($toolCall->hasil)
-                                                <div class="border-t border-slate-800/90 bg-[#070d18] p-3">
-                                                    <pre class="max-h-56 overflow-auto whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">{{ \Illuminate\Support\Str::limit(($toolCall->hasil['output'] ?? json_encode($toolCall->hasil)), 1200) }}</pre>
+                                                <div class="border-t border-neutral-800 bg-[#080808] p-3">
+                                                    <pre class="max-h-56 overflow-auto whitespace-pre-wrap text-[11px] leading-relaxed text-neutral-300">{{ \Illuminate\Support\Str::limit(($toolCall->hasil['output'] ?? json_encode($toolCall->hasil)), 1200) }}</pre>
                                                 </div>
                                             @endif
                                         </details>
@@ -258,7 +258,7 @@ new #[Layout('layouts.app')] class extends Component
                         @endif
                     @empty
                         <div class="py-16 text-center">
-                            <h2 class="text-2xl font-semibold tracking-tight text-slate-100">Apa yang ingin diperiksa?</h2>
+                            <h2 class="text-2xl font-semibold tracking-tight text-white">Apa yang ingin diperiksa?</h2>
                             <p class="mt-2 text-sm muted">Tulis tujuan pengujian pada target berizin untuk memulai percakapan.</p>
                         </div>
                     @endforelse
@@ -277,7 +277,7 @@ new #[Layout('layouts.app')] class extends Component
             <div class="ai-composer-wrap">
                 <form wire:submit="send" class="ai-composer">
                     @error('prompt')
-                        <div role="alert" class="mb-2 rounded-lg border border-amber-500/50 bg-amber-950/30 px-3 py-1.5 text-xs text-amber-200">{{ $message }}</div>
+                        <div role="alert" class="mb-2 rounded-lg border border-neutral-600 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200">{{ $message }}</div>
                     @enderror
 
                     <label for="agent-prompt" class="sr-only">Pesan untuk agent</label>
@@ -331,17 +331,17 @@ new #[Layout('layouts.app')] class extends Component
 
     {{-- Hidden-by-default Code Drawer (opens on click) --}}
     <aside x-cloak x-show="codeOpen" aria-labelledby="chat-code-heading" class="ai-drawer">
-        <div class="flex items-center justify-between border-b border-slate-800/80 px-4 py-3">
-            <h2 id="chat-code-heading" class="text-xs font-semibold uppercase tracking-wider text-slate-200">Kode dari Anda</h2>
+        <div class="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
+            <h2 id="chat-code-heading" class="text-xs font-semibold uppercase tracking-wider text-neutral-200">Kode dari Anda</h2>
             <button type="button" @click="codeOpen = false" class="icon-btn !h-7 !w-7" aria-label="Tutup panel kode">
                 <x-jejaksa.icon name="close" size="14" />
             </button>
         </div>
         <div class="flex-1 space-y-3 overflow-y-auto p-3.5">
             @forelse($codeBlocks as $block)
-                <figure class="min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#060c17]">
-                    <figcaption class="break-words border-b border-slate-800 px-3 py-2 text-[11px] mono text-teal-300">{{ $block['language'] }}</figcaption>
-                    <pre tabindex="0" class="max-h-80 overflow-auto p-3 text-xs text-slate-200"><code>{{ $block['code'] }}</code></pre>
+                <figure class="min-w-0 overflow-hidden rounded-xl border border-neutral-800 bg-[#050505]">
+                    <figcaption class="break-words border-b border-neutral-800 px-3 py-2 text-[11px] mono text-neutral-300">{{ $block['language'] }}</figcaption>
+                    <pre tabindex="0" class="max-h-80 overflow-auto p-3 text-xs text-neutral-200"><code>{{ $block['code'] }}</code></pre>
                 </figure>
             @empty
                 <p class="px-1 py-8 text-center text-xs muted">Kirim blok kode Markdown dengan tiga backtick untuk menampilkannya di sini.</p>

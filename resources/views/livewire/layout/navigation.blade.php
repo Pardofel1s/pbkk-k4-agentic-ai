@@ -162,27 +162,27 @@ new class extends Component
             <button
                 type="button"
                 @click="$dispatch('artex-mission-new'); navigationOpen = false"
-                class="mb-3 flex w-full items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-900/70 px-3 py-2 text-xs font-medium text-slate-100 transition-colors hover:border-teal-500/70 hover:bg-slate-900"
+                class="mb-3 flex w-full items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/80 px-3 py-2 text-xs font-medium text-neutral-100 transition-colors hover:border-neutral-600 hover:bg-neutral-900"
             >
-                <x-jejaksa.icon name="plus" size="15" class="text-teal-300" />
+                <x-jejaksa.icon name="plus" size="15" class="text-white" />
                 <span>Misi ARTEX baru</span>
             </button>
         @elseif($isAgent && $canCreateChat)
             <button
                 type="button"
                 @click="$dispatch('agent-session-new'); navigationOpen = false"
-                class="mb-3 flex w-full items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-900/70 px-3 py-2 text-xs font-medium text-slate-100 transition-colors hover:border-teal-500/70 hover:bg-slate-900"
+                class="mb-3 flex w-full items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/80 px-3 py-2 text-xs font-medium text-neutral-100 transition-colors hover:border-neutral-600 hover:bg-neutral-900"
             >
-                <x-jejaksa.icon name="plus" size="15" class="text-teal-300" />
+                <x-jejaksa.icon name="plus" size="15" class="text-white" />
                 <span>Obrolan baru</span>
             </button>
         @elseif($canCreateChat)
             <a
                 href="{{ route('agent.chat') }}"
                 wire:navigate
-                class="mb-3 flex w-full items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-900/70 px-3 py-2 text-xs font-medium text-slate-100 transition-colors hover:border-teal-500/70 hover:bg-slate-900"
+                class="mb-3 flex w-full items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/80 px-3 py-2 text-xs font-medium text-neutral-100 transition-colors hover:border-neutral-600 hover:bg-neutral-900"
             >
-                <x-jejaksa.icon name="plus" size="15" class="text-teal-300" />
+                <x-jejaksa.icon name="plus" size="15" class="text-white" />
                 <span>Obrolan baru</span>
             </a>
         @endif
@@ -199,7 +199,7 @@ new class extends Component
             <button
                 type="button"
                 @click="moreOpen = !moreOpen"
-                class="nav-item w-full justify-between !py-2 text-slate-400"
+                class="nav-item w-full justify-between !py-2 text-neutral-400"
                 :aria-expanded="moreOpen"
             >
                 <span class="inline-flex items-center gap-2.5">
@@ -221,17 +221,16 @@ new class extends Component
 
         {{-- Unified History Rail right inside the same sidebar --}}
         @if($isArtex && $canViewArtex)
-            <div class="mt-4 flex min-h-0 flex-1 flex-col border-t border-slate-800/80 pt-3">
+            <div class="mt-4 flex min-h-0 flex-1 flex-col border-t border-neutral-800/90 pt-3">
                 <p class="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider muted">Riwayat Misi</p>
                 <div class="flex-1 space-y-0.5 overflow-y-auto pr-0.5">
                     @forelse($missionHistory as $item)
                         @php
                             $dot = match ($item->status) {
-                                \App\Models\ArtexMission::COMPLETED => 'bg-emerald-400',
-                                \App\Models\ArtexMission::RUNNING, \App\Models\ArtexMission::PLANNING => 'bg-teal-400 animate-pulse',
-                                \App\Models\ArtexMission::AWAITING_APPROVAL, \App\Models\ArtexMission::QUEUED => 'bg-amber-400',
-                                \App\Models\ArtexMission::FAILED => 'bg-rose-400',
-                                default => 'bg-slate-500',
+                                \App\Models\ArtexMission::COMPLETED => 'bg-white',
+                                \App\Models\ArtexMission::RUNNING, \App\Models\ArtexMission::PLANNING => 'bg-neutral-200 animate-pulse',
+                                \App\Models\ArtexMission::AWAITING_APPROVAL, \App\Models\ArtexMission::QUEUED => 'bg-neutral-400',
+                                default => 'bg-neutral-600',
                             };
                         @endphp
                         <button
@@ -242,7 +241,7 @@ new class extends Component
                         >
                             <div class="flex items-center gap-2">
                                 <span class="h-1.5 w-1.5 shrink-0 rounded-full {{ $dot }}"></span>
-                                <span class="truncate text-xs text-slate-200">{{ \Illuminate\Support\Str::limit($item->objective, 36) }}</span>
+                                <span class="truncate text-xs text-neutral-200">{{ \Illuminate\Support\Str::limit($item->objective, 36) }}</span>
                             </div>
                             <p class="mt-0.5 truncate pl-3.5 text-[10px] muted mono">{{ $item->target?->nama ?? 'Target' }} · #{{ $item->id }}</p>
                         </button>
@@ -252,7 +251,7 @@ new class extends Component
                 </div>
             </div>
         @elseif($canUseChat)
-            <div class="mt-4 flex min-h-0 flex-1 flex-col border-t border-slate-800/80 pt-3">
+            <div class="mt-4 flex min-h-0 flex-1 flex-col border-t border-neutral-800/90 pt-3">
                 <p class="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider muted">Riwayat Chat</p>
                 <div class="flex-1 space-y-0.5 overflow-y-auto pr-0.5">
                     @forelse($chatHistory as $item)
@@ -263,7 +262,7 @@ new class extends Component
                                 @click="$dispatch('agent-session-selected', { sessionId: {{ $item->id }} }); navigationOpen = false"
                                 class="ai-rail-item !py-2 {{ $activeSessionId === $item->id ? 'is-active' : '' }}"
                             >
-                                <p class="truncate text-xs text-slate-200">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
+                                <p class="truncate text-xs text-neutral-200">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
                                 <p class="mt-0.5 text-[10px] muted mono">{{ $item->model_llm ?? config('llm.model') }}</p>
                             </button>
                         @else
@@ -273,7 +272,7 @@ new class extends Component
                                 wire:key="nav-chat-link-{{ $item->id }}"
                                 class="ai-rail-item !py-2"
                             >
-                                <p class="truncate text-xs text-slate-200">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
+                                <p class="truncate text-xs text-neutral-200">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
                                 <p class="mt-0.5 text-[10px] muted mono">{{ $item->created_at?->diffForHumans(short: true) }}</p>
                             </a>
                         @endif
@@ -286,12 +285,12 @@ new class extends Component
             <div class="flex-1"></div>
         @endif
 
-        {{-- Compact Bottom User & Actions Row --}}
-        <div class="mt-3 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-3">
-            <a href="{{ route('profile') }}" wire:navigate class="flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-slate-900">
+        {{-- Compact Bottom User & Actions Row (Account avatar keeps its color) --}}
+        <div class="mt-3 flex items-center justify-between gap-2 border-t border-neutral-800/90 pt-3">
+            <a href="{{ route('profile') }}" wire:navigate class="flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-neutral-900">
                 <span class="avatar !h-7 !w-7 !text-[11px]">{{ mb_strtoupper(mb_substr($user->name, 0, 2)) }}</span>
                 <div class="min-w-0">
-                    <p class="truncate text-xs font-medium text-slate-100" x-data="{{ json_encode(['name' => $user->name]) }}" x-text="name" @profile-updated.window="name = $event.detail.name"></p>
+                    <p class="truncate text-xs font-medium text-neutral-100" x-data="{{ json_encode(['name' => $user->name]) }}" x-text="name" @profile-updated.window="name = $event.detail.name"></p>
                     <p class="truncate text-[10px] capitalize muted">{{ $user->getRoleNames()->implode(', ') }}</p>
                 </div>
             </a>
