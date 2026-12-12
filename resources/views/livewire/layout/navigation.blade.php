@@ -148,12 +148,12 @@ new class extends Component
         @keydown.tab="if (isMobile && navigationOpen) { const items = [...$el.querySelectorAll('a,button')].filter(el => el.offsetParent !== null); if ($event.shiftKey && document.activeElement === items[0]) { $event.preventDefault(); items.at(-1).focus(); } else if (!$event.shiftKey && document.activeElement === items.at(-1)) { $event.preventDefault(); items[0].focus(); } }"
     >
         {{-- Brand --}}
-        <div class="flex items-center justify-between gap-2 px-1 pb-3">
+        <div class="flex items-center justify-between gap-2 px-1.5 pb-4 pt-0.5">
             <a href="{{ route('home') }}" aria-label="Jejaksa beranda" wire:navigate class="inline-flex items-center">
-                <img class="h-7 w-auto" src="{{ asset('brand/jejaksa-logo-dark.svg') }}" alt="jejaksa" width="112" height="40">
+                <img class="h-6 w-auto" src="{{ asset('brand/jejaksa-logo-dark.svg') }}" alt="jejaksa" width="100" height="35">
             </a>
-            <button id="close-workspace-navigation" type="button" class="icon-btn !h-8 !w-8 md:hidden" @click="navigationOpen = false; $nextTick(() => document.getElementById('open-workspace-navigation')?.focus())" aria-label="Tutup navigasi">
-                <x-jejaksa.icon name="close" size="16" />
+            <button id="close-workspace-navigation" type="button" class="icon-btn !h-7 !w-7 md:hidden" @click="navigationOpen = false; $nextTick(() => document.getElementById('open-workspace-navigation')?.focus())" aria-label="Tutup navigasi">
+                <x-jejaksa.icon name="close" size="15" />
             </button>
         </div>
 
@@ -162,28 +162,34 @@ new class extends Component
             <button
                 type="button"
                 @click="$dispatch('artex-mission-new'); navigationOpen = false"
-                class="mb-3 flex w-full items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/80 px-3 py-2 text-xs font-medium text-neutral-100 transition-colors hover:border-neutral-600 hover:bg-neutral-900"
+                class="mb-3 flex w-full items-center justify-between rounded-lg border border-white/[0.07] bg-white/[0.035] px-2.5 py-2 text-[12.5px] font-medium text-neutral-100 transition-colors hover:border-white/[0.14] hover:bg-white/[0.07]"
             >
-                <x-jejaksa.icon name="plus" size="15" class="text-white" />
-                <span>Misi ARTEX baru</span>
+                <span class="inline-flex items-center gap-2">
+                    <x-jejaksa.icon name="plus" size="14" class="text-white" />
+                    <span>Misi ARTEX baru</span>
+                </span>
             </button>
         @elseif($isAgent && $canCreateChat)
             <button
                 type="button"
                 @click="$dispatch('agent-session-new'); navigationOpen = false"
-                class="mb-3 flex w-full items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/80 px-3 py-2 text-xs font-medium text-neutral-100 transition-colors hover:border-neutral-600 hover:bg-neutral-900"
+                class="mb-3 flex w-full items-center justify-between rounded-lg border border-white/[0.07] bg-white/[0.035] px-2.5 py-2 text-[12.5px] font-medium text-neutral-100 transition-colors hover:border-white/[0.14] hover:bg-white/[0.07]"
             >
-                <x-jejaksa.icon name="plus" size="15" class="text-white" />
-                <span>Obrolan baru</span>
+                <span class="inline-flex items-center gap-2">
+                    <x-jejaksa.icon name="plus" size="14" class="text-white" />
+                    <span>Obrolan baru</span>
+                </span>
             </button>
         @elseif($canCreateChat)
             <a
                 href="{{ route('agent.chat') }}"
                 wire:navigate
-                class="mb-3 flex w-full items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/80 px-3 py-2 text-xs font-medium text-neutral-100 transition-colors hover:border-neutral-600 hover:bg-neutral-900"
+                class="mb-3 flex w-full items-center justify-between rounded-lg border border-white/[0.07] bg-white/[0.035] px-2.5 py-2 text-[12.5px] font-medium text-neutral-100 transition-colors hover:border-white/[0.14] hover:bg-white/[0.07]"
             >
-                <x-jejaksa.icon name="plus" size="15" class="text-white" />
-                <span>Obrolan baru</span>
+                <span class="inline-flex items-center gap-2">
+                    <x-jejaksa.icon name="plus" size="14" class="text-white" />
+                    <span>Obrolan baru</span>
+                </span>
             </a>
         @endif
 
@@ -191,7 +197,7 @@ new class extends Component
         <nav aria-label="Navigasi workspace" class="space-y-0.5">
             @foreach($coreItems as $item)
                 <a href="{{ route($item['route']) }}" wire:navigate class="nav-item !py-2 {{ $item['active'] ? 'active' : '' }}" @if($item['active']) aria-current="page" @endif>
-                    <x-jejaksa.icon :name="$item['icon']" size="16" />
+                    <x-jejaksa.icon :name="$item['icon']" size="15" />
                     <span>{{ $item['label'] }}</span>
                 </a>
             @endforeach
@@ -199,20 +205,20 @@ new class extends Component
             <button
                 type="button"
                 @click="moreOpen = !moreOpen"
-                class="nav-item w-full justify-between !py-2 text-neutral-400"
+                class="nav-item w-full justify-between !py-2 text-neutral-500"
                 :aria-expanded="moreOpen"
             >
                 <span class="inline-flex items-center gap-2.5">
-                    <x-jejaksa.icon name="grid" size="15" />
+                    <x-jejaksa.icon name="grid" size="14" />
                     <span>Lainnya</span>
                 </span>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="transition-transform duration-150" :class="{ 'rotate-90': moreOpen }" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="transition-transform duration-150" :class="{ 'rotate-90': moreOpen }" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
 
             <div x-cloak x-show="moreOpen" class="space-y-0.5 pl-3 pt-0.5">
                 @foreach($moreItems as $item)
                     <a href="{{ route($item['route']) }}" wire:navigate class="nav-item !py-1.5 text-xs {{ $item['active'] ? 'active' : '' }}" @if($item['active']) aria-current="page" @endif>
-                        <x-jejaksa.icon :name="$item['icon']" size="14" />
+                        <x-jejaksa.icon :name="$item['icon']" size="13" />
                         <span>{{ $item['label'] }}</span>
                     </a>
                 @endforeach
@@ -221,8 +227,8 @@ new class extends Component
 
         {{-- Unified History Rail right inside the same sidebar --}}
         @if($isArtex && $canViewArtex)
-            <div class="mt-4 flex min-h-0 flex-1 flex-col border-t border-neutral-800/90 pt-3">
-                <p class="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider muted">Riwayat Misi</p>
+            <div class="mt-4 flex min-h-0 flex-1 flex-col border-t border-white/[0.06] pt-3.5">
+                <p class="mb-2 px-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-500">Riwayat Misi</p>
                 <div class="flex-1 space-y-0.5 overflow-y-auto pr-0.5">
                     @forelse($missionHistory as $item)
                         @php
@@ -237,22 +243,22 @@ new class extends Component
                             type="button"
                             wire:key="nav-artex-{{ $item->id }}"
                             @click="$dispatch('artex-mission-selected', { missionId: {{ $item->id }} }); navigationOpen = false"
-                            class="ai-rail-item !py-2 {{ $activeMissionId === $item->id ? 'is-active' : '' }}"
+                            class="ai-rail-item {{ $activeMissionId === $item->id ? 'is-active' : '' }}"
                         >
                             <div class="flex items-center gap-2">
                                 <span class="h-1.5 w-1.5 shrink-0 rounded-full {{ $dot }}"></span>
-                                <span class="truncate text-xs text-neutral-200">{{ \Illuminate\Support\Str::limit($item->objective, 36) }}</span>
+                                <span class="truncate text-[12.5px] {{ $activeMissionId === $item->id ? 'font-medium text-white' : 'text-neutral-300' }}">{{ \Illuminate\Support\Str::limit($item->objective, 34) }}</span>
                             </div>
-                            <p class="mt-0.5 truncate pl-3.5 text-[10px] muted mono">{{ $item->target?->nama ?? 'Target' }} · #{{ $item->id }}</p>
+                            <p class="mt-0.5 truncate pl-3.5 text-[10px] text-neutral-500 mono">{{ $item->target?->nama ?? 'Target' }} · #{{ $item->id }}</p>
                         </button>
                     @empty
-                        <p class="px-2 py-4 text-xs muted">Belum ada misi.</p>
+                        <p class="px-2.5 py-3 text-xs text-neutral-600">Belum ada misi.</p>
                     @endforelse
                 </div>
             </div>
         @elseif($canUseChat)
-            <div class="mt-4 flex min-h-0 flex-1 flex-col border-t border-neutral-800/90 pt-3">
-                <p class="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider muted">Riwayat Chat</p>
+            <div class="mt-4 flex min-h-0 flex-1 flex-col border-t border-white/[0.06] pt-3.5">
+                <p class="mb-2 px-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-500">Riwayat Chat</p>
                 <div class="flex-1 space-y-0.5 overflow-y-auto pr-0.5">
                     @forelse($chatHistory as $item)
                         @if($isAgent)
@@ -260,24 +266,24 @@ new class extends Component
                                 type="button"
                                 wire:key="nav-chat-{{ $item->id }}"
                                 @click="$dispatch('agent-session-selected', { sessionId: {{ $item->id }} }); navigationOpen = false"
-                                class="ai-rail-item !py-2 {{ $activeSessionId === $item->id ? 'is-active' : '' }}"
+                                class="ai-rail-item {{ $activeSessionId === $item->id ? 'is-active' : '' }}"
                             >
-                                <p class="truncate text-xs text-neutral-200">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
-                                <p class="mt-0.5 text-[10px] muted mono">{{ $item->model_llm ?? config('llm.model') }}</p>
+                                <p class="truncate text-[12.5px] {{ $activeSessionId === $item->id ? 'font-medium text-white' : 'text-neutral-300' }}">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
+                                <p class="mt-0.5 text-[10px] text-neutral-500 mono">{{ $item->model_llm ?? config('llm.model') }}</p>
                             </button>
                         @else
                             <a
                                 href="{{ route('agent.chat') }}"
                                 wire:navigate
                                 wire:key="nav-chat-link-{{ $item->id }}"
-                                class="ai-rail-item !py-2"
+                                class="ai-rail-item"
                             >
-                                <p class="truncate text-xs text-neutral-200">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
-                                <p class="mt-0.5 text-[10px] muted mono">{{ $item->created_at?->diffForHumans(short: true) }}</p>
+                                <p class="truncate text-[12.5px] text-neutral-300">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
+                                <p class="mt-0.5 text-[10px] text-neutral-500 mono">{{ $item->created_at?->diffForHumans(short: true) }}</p>
                             </a>
                         @endif
                     @empty
-                        <p class="px-2 py-4 text-xs muted">Belum ada sesi.</p>
+                        <p class="px-2.5 py-3 text-xs text-neutral-600">Belum ada sesi.</p>
                     @endforelse
                 </div>
             </div>
@@ -286,20 +292,20 @@ new class extends Component
         @endif
 
         {{-- Compact Bottom User & Actions Row (Account avatar keeps its color) --}}
-        <div class="mt-3 flex items-center justify-between gap-2 border-t border-neutral-800/90 pt-3">
-            <a href="{{ route('profile') }}" wire:navigate class="flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-neutral-900">
+        <div class="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+            <a href="{{ route('profile') }}" wire:navigate class="flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.04]">
                 <span class="avatar !h-7 !w-7 !text-[11px]">{{ mb_strtoupper(mb_substr($user->name, 0, 2)) }}</span>
                 <div class="min-w-0">
                     <p class="truncate text-xs font-medium text-neutral-100" x-data="{{ json_encode(['name' => $user->name]) }}" x-text="name" @profile-updated.window="name = $event.detail.name"></p>
-                    <p class="truncate text-[10px] capitalize muted">{{ $user->getRoleNames()->implode(', ') }}</p>
+                    <p class="truncate text-[10px] capitalize text-neutral-500">{{ $user->getRoleNames()->implode(', ') }}</p>
                 </div>
             </a>
             <div class="flex shrink-0 items-center gap-0.5">
-                <a href="{{ route('settings') }}" wire:navigate class="icon-btn !h-8 !w-8" aria-label="Pengaturan" title="Pengaturan">
-                    <x-jejaksa.icon name="settings" size="15" />
+                <a href="{{ route('settings') }}" wire:navigate class="icon-btn !h-7 !w-7" aria-label="Pengaturan" title="Pengaturan">
+                    <x-jejaksa.icon name="settings" size="14" />
                 </a>
-                <button type="button" wire:click="logout" class="icon-btn !h-8 !w-8" aria-label="Keluar" title="Keluar">
-                    <x-jejaksa.icon name="logout" size="15" />
+                <button type="button" wire:click="logout" class="icon-btn !h-7 !w-7" aria-label="Keluar" title="Keluar">
+                    <x-jejaksa.icon name="logout" size="14" />
                 </button>
             </div>
         </div>
