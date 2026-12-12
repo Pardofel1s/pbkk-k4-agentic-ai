@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'priority',
     'status',
     'worker_name',
+    'duration_ms',
     'result_summary',
     'error_msg',
     'started_at',
@@ -51,6 +52,7 @@ class ArtexIntent extends Model
         return [
             'cycle' => 'integer',
             'priority' => 'integer',
+            'duration_ms' => 'integer',
             'arguments' => 'array',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',

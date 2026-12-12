@@ -4,6 +4,8 @@ use App\Actions\StartArtexMission;
 use App\Models\ArtexGraphNode;
 use App\Models\ArtexIntent;
 use App\Models\ArtexMission;
+use App\Models\Finding;
+use App\Models\Scan;
 use App\Models\Target;
 use App\Models\User;
 use App\Services\Artex\PromptInjectionGuard;
@@ -311,4 +313,174 @@ it('renders /artex console, Dual-Graph tabs, and strips raw HTML from LLM summar
         ->assertSeeHtml('<strong>Hasil:</strong>')
         ->assertDontSeeHtml('<script>alert(1)</script>')
         ->assertDontSeeHtml('javascript:alert(1)');
+});
+
+it('syncs ARTEX worker discoveries into real scans, tool_calls, and findings tables', function () {
+    $analyst = artexAnalyst();
+    $target = artexVerifiedTarget();
+
+    Http::fake([
+        '*/chat/completions' => Http::sequence()
+            ->push([
+                'usage' => ['total_tokens' => 420],
+                'choices' => [['message' => [
+                    'role' => 'assistant',
+                    'content' => json_encode([
+                        'done' => false,
+                        'reasoning' => 'Audit headers and cookies to sync into findings.',
+                        'intents' => [
+                            [
+                                'title' => 'Cek header keamanan',
+                                'pillar' => 'Config',
+                                'tool_name' => 'check_security_headers',
+                                'target_url' => 'http://localhost:8000',
+                                'arguments' => ['url' => 'http://localhost:8000'],
+                                'priority' => 95,
+                            ],
+                            [
+                                'title' => 'Cek cookie sesi',
+                                'pillar' => 'Runtime',
+                                'tool_name' => 'check_cookie_flags',
+                                'target_url' => 'http://localhost:8000',
+                                'arguments' => ['url' => 'http://localhost:8000'],
+                                'priority' => 85,
+                            ],
+                        ],
+                    ]),
+                ]]],
+            ])
+            ->push([
+                'usage' => ['total_tokens' => 180],
+                'choices' => [['message' => [
+                    'role' => 'assistant',
+                    'content' => 'Temuan sudah disinkronkan ke tabel findings.',
+                ]]],
+            ]),
+        'localhost:8000*' => Http::response('<html>ok</html>', 200, [
+            'Set-Cookie' => 'jejaksa_sid=123; Path=/',
+        ]),
+    ]);
+
+    $mission = app(StartArtexMission::class)->handle(
+        $analyst,
+        $target,
+        'Audit penuh dan simpan temuan ke tabel findings.',
+        maxCycles: 1,
+        syncToFindings: true,
+    );
+
+    $mission->refresh()->load('scan.findings', 'scan.toolCalls');
+
+    expect($mission->scan_id)->not->toBeNull()
+        ->and($mission->scan->status)->toBe(Scan::COMPLETED)
+        ->and($mission->scan->progress)->toBe(100)
+        ->and($mission->scan->findings->where('status', Finding::OPEN)->count())->toBeGreaterThanOrEqual(4)
+        ->and($mission->scan->toolCalls->count())->toBe(2)
+        ->and($mission->tokens_used)->toBe(600);
+
+    $this->actingAs($analyst);
+    Volt::test('artex.console')
+        ->assertSee("Buka Scan #{$mission->scan_id}")
+        ->call('switchWorkerTab', 'traffic')
+        ->assertSee('check_security_headers');
+});
+
+it('blocks mission deny_paths in ArtexWorker without sending any HTTP request to those paths', function () {
+    $analyst = artexAnalyst();
+    $target = artexVerifiedTarget();
+
+    Http::fake([
+        '*/chat/completions' => Http::sequence()
+            ->push(['choices' => [['message' => [
+                'role' => 'assistant',
+                'content' => json_encode([
+                    'done' => false,
+                    'reasoning' => 'Attempt denied transfer path.',
+                    'intents' => [
+                        [
+                            'title' => 'Uji halaman transfer',
+                            'pillar' => 'Runtime',
+                            'tool_name' => 'check_csrf_token',
+                            'target_url' => 'http://localhost:8000/transfer/confirm',
+                            'arguments' => ['url' => 'http://localhost:8000/transfer/confirm'],
+                            'priority' => 90,
+                        ],
+                    ],
+                ]),
+            ]]]])
+            ->push(['choices' => [['message' => [
+                'role' => 'assistant',
+                'content' => 'Ringkasan: path /transfer diblokir oleh aturan deny-path.',
+            ]]]]),
+    ]);
+
+    $mission = app(StartArtexMission::class)->handle(
+        $analyst,
+        $target,
+        'Uji proteksi deny-path pada endpoint sensitif.',
+        maxCycles: 1,
+        denyPaths: ['/transfer', '/logout'],
+    );
+
+    $intent = $mission->intents()->sole();
+
+    expect($intent->status)->toBe(ArtexIntent::SKIPPED)
+        ->and($intent->result_summary)->toContain('/transfer')
+        ->and($mission->nodes()->where('kind', 'blocked')->exists())->toBeTrue();
+
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/transfer'));
+});
+
+it('stops planning further cycles when token_budget is reached', function () {
+    $analyst = artexAnalyst();
+    $target = artexVerifiedTarget();
+
+    Http::fake([
+        '*/chat/completions' => Http::sequence()
+            // Cycle 1 uses 1200 tokens, exceeding the 1000-token budget.
+            ->push([
+                'usage' => ['total_tokens' => 1200],
+                'choices' => [['message' => [
+                    'role' => 'assistant',
+                    'content' => json_encode([
+                        'done' => false,
+                        'reasoning' => 'Run cycle 1 header check.',
+                        'intents' => [
+                            [
+                                'title' => 'Cek header',
+                                'pillar' => 'Config',
+                                'tool_name' => 'check_security_headers',
+                                'target_url' => 'http://localhost:8000',
+                                'arguments' => ['url' => 'http://localhost:8000'],
+                                'priority' => 90,
+                            ],
+                        ],
+                    ]),
+                ]]],
+            ])
+            // Next LLM call should be synthesis directly (cycle 2 planner skipped).
+            ->push([
+                'usage' => ['total_tokens' => 100],
+                'choices' => [['message' => [
+                    'role' => 'assistant',
+                    'content' => 'Ringkasan parsial siklus 1.',
+                ]]],
+            ]),
+        'localhost:8000*' => Http::response('ok', 200, ['X-Frame-Options' => 'DENY']),
+    ]);
+
+    $mission = app(StartArtexMission::class)->handle(
+        $analyst,
+        $target,
+        'Audit dengan batas anggaran token ketat.',
+        maxCycles: 3,
+        tokenBudget: 1000,
+    );
+
+    $mission->refresh();
+
+    expect($mission->status)->toBe(ArtexMission::COMPLETED)
+        ->and($mission->current_cycle)->toBe(1)
+        ->and($mission->tokens_used)->toBeGreaterThanOrEqual(1200)
+        ->and($mission->summary)->toContain('Catatan Anggaran Token');
 });

@@ -18,9 +18,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'objective',
     'model_llm',
     'require_approval',
+    'sync_to_findings',
     'status',
     'current_cycle',
     'max_cycles',
+    'token_budget',
+    'tokens_used',
+    'deny_paths',
     'progress',
     'summary',
     'error_msg',
@@ -53,8 +57,12 @@ class ArtexMission extends Model
     {
         return [
             'require_approval' => 'boolean',
+            'sync_to_findings' => 'boolean',
             'current_cycle' => 'integer',
             'max_cycles' => 'integer',
+            'token_budget' => 'integer',
+            'tokens_used' => 'integer',
+            'deny_paths' => 'array',
             'progress' => 'integer',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
@@ -64,6 +72,43 @@ class ArtexMission extends Model
     public function isActive(): bool
     {
         return in_array($this->status, [self::QUEUED, self::PLANNING, self::AWAITING_APPROVAL, self::RUNNING], true);
+    }
+
+    public function isTokenBudgetExceeded(): bool
+    {
+        return $this->token_budget > 0 && $this->tokens_used >= $this->token_budget;
+    }
+
+    /**
+     * Check whether a URL's path matches any configured deny-path prefix on this mission.
+     */
+    public function matchesDenyPath(string $url): ?string
+    {
+        $paths = is_array($this->deny_paths) ? $this->deny_paths : [];
+
+        if ($paths === []) {
+            return null;
+        }
+
+        $urlPath = strtolower((string) (parse_url($url, PHP_URL_PATH) ?: '/'));
+
+        foreach ($paths as $rule) {
+            $prefix = strtolower(trim((string) $rule));
+
+            if ($prefix === '') {
+                continue;
+            }
+
+            if (! str_starts_with($prefix, '/')) {
+                $prefix = '/'.$prefix;
+            }
+
+            if ($urlPath === $prefix || str_starts_with($urlPath, rtrim($prefix, '/').'/')) {
+                return $prefix;
+            }
+        }
+
+        return null;
     }
 
     /**

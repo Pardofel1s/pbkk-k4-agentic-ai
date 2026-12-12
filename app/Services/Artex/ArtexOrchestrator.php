@@ -4,12 +4,14 @@ namespace App\Services\Artex;
 
 use App\Models\ArtexIntent;
 use App\Models\ArtexMission;
+use App\Models\Scan;
 use App\Models\User;
 use App\Services\Agent\ToolExecutor;
 
 /**
  * Coordinates the autonomous Planner -> Worker -> Dual-Graph feedback loop for
- * an ARTEX mission inside Jejaksa's time budget, approval gate, and cancellation guardrails.
+ * an ARTEX mission inside Jejaksa's time budget, token budget, approval gate,
+ * Scan synchronization, and cancellation guardrails.
  */
 class ArtexOrchestrator
 {
@@ -34,12 +36,14 @@ class ArtexOrchestrator
                 'error_msg' => null,
             ]);
 
+            $this->syncScan($mission, Scan::RUNNING, max(5, (int) $mission->progress), markStarted: true);
             $this->graph->seedTargetSurface($mission);
         }
 
         $recentEvidence = '';
         $maxCycles = max(1, min(3, (int) $mission->max_cycles));
         $startCycle = $resumeApproved ? max(1, (int) $mission->current_cycle) : 1;
+        $stoppedByTokenBudget = false;
 
         for ($cycle = $startCycle; $cycle <= $maxCycles; $cycle++) {
             if ($this->isCancelled($mission)) {
@@ -58,6 +62,12 @@ class ArtexOrchestrator
                     ->get();
                 $resumeApproved = false;
             } else {
+                if ($mission->fresh()->isTokenBudgetExceeded()) {
+                    $stoppedByTokenBudget = true;
+
+                    break;
+                }
+
                 $mission->update([
                     'status' => ArtexMission::PLANNING,
                     'current_cycle' => $cycle,
@@ -70,10 +80,12 @@ class ArtexOrchestrator
                 }
 
                 if ($mission->require_approval) {
+                    $progress = min(90, max(15, (int) $mission->progress));
                     $mission->update([
                         'status' => ArtexMission::AWAITING_APPROVAL,
-                        'progress' => min(90, max(15, (int) $mission->progress)),
+                        'progress' => $progress,
                     ]);
+                    $this->syncScan($mission, Scan::RUNNING, $progress);
 
                     return $mission->fresh();
                 }
@@ -108,8 +120,9 @@ class ArtexOrchestrator
                 $cycleEvidence[] = $this->worker->execute($mission, $intent, $user, $workerName);
 
                 $cycleShare = 85 / $maxCycles;
-                $progress = (int) round(5 + (($cycle - 1) * $cycleShare) + ((($index + 1) / $totalInCycle) * $cycleShare));
-                $mission->update(['progress' => min(92, $progress)]);
+                $progress = min(92, (int) round(5 + (($cycle - 1) * $cycleShare) + ((($index + 1) / $totalInCycle) * $cycleShare)));
+                $mission->update(['progress' => $progress]);
+                $this->syncScan($mission, Scan::RUNNING, $progress);
             }
 
             $recentEvidence = implode("\n\n", $cycleEvidence);
@@ -119,7 +132,11 @@ class ArtexOrchestrator
             return $this->finishCancelled($mission);
         }
 
-        $summary = $this->planner->synthesizeSummary($mission);
+        $summary = $this->planner->synthesizeSummary($mission->fresh());
+
+        if ($stoppedByTokenBudget) {
+            $summary .= "\n\n> **Catatan Anggaran Token:** Siklus perencanaan berikutnya dihentikan otomatis karena penggunaan token mencapai batas ({$mission->fresh()->tokens_used}/{$mission->token_budget} token).";
+        }
 
         $mission->update([
             'status' => ArtexMission::COMPLETED,
@@ -128,7 +145,36 @@ class ArtexOrchestrator
             'finished_at' => now(),
         ]);
 
+        $this->syncScan($mission, Scan::COMPLETED, 100, markFinished: true);
+
         return $mission->fresh();
+    }
+
+    private function syncScan(
+        ArtexMission $mission,
+        string $status,
+        int $progress,
+        bool $markStarted = false,
+        bool $markFinished = false,
+    ): void {
+        if (! $mission->sync_to_findings || $mission->scan === null) {
+            return;
+        }
+
+        $updates = [
+            'status' => $status,
+            'progress' => $progress,
+        ];
+
+        if ($markStarted && $mission->scan->started_at === null) {
+            $updates['started_at'] = now();
+        }
+
+        if ($markFinished) {
+            $updates['finished_at'] = now();
+        }
+
+        $mission->scan->update($updates);
     }
 
     private function isCancelled(ArtexMission $mission): bool
@@ -150,6 +196,7 @@ class ArtexOrchestrator
     private function finishCancelled(ArtexMission $mission): ArtexMission
     {
         $mission->update(['finished_at' => now()]);
+        $this->syncScan($mission, Scan::CANCELLED, (int) $mission->progress, markFinished: true);
 
         return $mission->fresh();
     }

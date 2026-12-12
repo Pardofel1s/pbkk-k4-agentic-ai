@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Actions\StartArtexMission;
 use App\Models\ArtexMission;
+use App\Models\Scan;
 use App\Models\User;
 use App\Services\Artex\ArtexOrchestrator;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -35,7 +36,7 @@ class RunArtexMission implements ShouldQueue
 
     public function handle(ArtexOrchestrator $orchestrator, StartArtexMission $gate): void
     {
-        $mission = ArtexMission::query()->with('target')->find($this->missionId);
+        $mission = ArtexMission::query()->with(['target', 'scan'])->find($this->missionId);
 
         if ($mission === null) {
             return;
@@ -50,12 +51,14 @@ class RunArtexMission implements ShouldQueue
                     'error_msg' => 'Misi dibatalkan: izin pengguna atau status verifikasi target telah berubah.',
                     'finished_at' => now(),
                 ]);
+                $mission->scan?->update(['status' => Scan::FAILED, 'finished_at' => now()]);
 
                 return;
             }
 
             if ($mission->status === ArtexMission::CANCELLED) {
                 $mission->update(['finished_at' => now()]);
+                $mission->scan?->update(['status' => Scan::CANCELLED, 'finished_at' => now()]);
 
                 return;
             }
@@ -69,6 +72,7 @@ class RunArtexMission implements ShouldQueue
                 'error_msg' => mb_substr($e->getMessage(), 0, 500),
                 'finished_at' => now(),
             ]);
+            $mission->scan?->update(['status' => Scan::FAILED, 'finished_at' => now()]);
         } finally {
             $this->releaseLock($mission->target_id);
         }
@@ -76,7 +80,7 @@ class RunArtexMission implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        $mission = ArtexMission::query()->find($this->missionId);
+        $mission = ArtexMission::query()->with('scan')->find($this->missionId);
 
         if ($mission !== null) {
             $mission->update([
@@ -84,6 +88,7 @@ class RunArtexMission implements ShouldQueue
                 'error_msg' => $exception ? mb_substr($exception->getMessage(), 0, 500) : 'Worker berhenti tak terduga.',
                 'finished_at' => now(),
             ]);
+            $mission->scan?->update(['status' => Scan::FAILED, 'finished_at' => now()]);
 
             $this->releaseLock($mission->target_id);
         }

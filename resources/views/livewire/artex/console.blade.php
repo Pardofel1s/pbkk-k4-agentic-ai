@@ -4,6 +4,7 @@ use App\Actions\StartArtexMission;
 use App\Models\ArtexGraphNode;
 use App\Models\ArtexIntent;
 use App\Models\ArtexMission;
+use App\Models\Scan;
 use App\Models\Target;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -20,11 +21,19 @@ new #[Layout('layouts.app')] class extends Component
 
     public int $maxCycles = 2;
 
+    public int $tokenBudget = 20000;
+
+    public string $denyPathsInput = '/logout, /delete, /transfer';
+
     public bool $requireApproval = false;
+
+    public bool $syncToFindings = true;
 
     public string $modelLlm = '';
 
     public string $graphTab = 'asset';
+
+    public string $workerTab = 'pipeline';
 
     public ?int $selectedNodeId = null;
 
@@ -60,6 +69,11 @@ new #[Layout('layouts.app')] class extends Component
             ]);
         }
 
+        $denyPaths = array_values(array_filter(array_map(
+            'trim',
+            preg_split('/[\r\n,]+/', $this->denyPathsInput) ?: [],
+        )));
+
         $mission = $start->handle(
             auth()->user(),
             $target,
@@ -67,6 +81,9 @@ new #[Layout('layouts.app')] class extends Component
             $this->maxCycles,
             $this->requireApproval,
             $this->modelLlm !== '' ? $this->modelLlm : null,
+            $this->syncToFindings,
+            $this->tokenBudget,
+            $denyPaths,
         );
 
         $this->missionId = $mission->id;
@@ -124,6 +141,11 @@ new #[Layout('layouts.app')] class extends Component
                 'finished_at' => now(),
             ]);
 
+            $mission->scan?->update([
+                'status' => Scan::CANCELLED,
+                'finished_at' => now(),
+            ]);
+
             $mission->intents()
                 ->where('status', ArtexIntent::PENDING)
                 ->update([
@@ -141,6 +163,13 @@ new #[Layout('layouts.app')] class extends Component
         if (in_array($tab, ['asset', 'exploration', 'all'], true)) {
             $this->graphTab = $tab;
             $this->selectedNodeId = null;
+        }
+    }
+
+    public function switchWorkerTab(string $tab): void
+    {
+        if (in_array($tab, ['pipeline', 'traffic'], true)) {
+            $this->workerTab = $tab;
         }
     }
 
@@ -170,6 +199,10 @@ new #[Layout('layouts.app')] class extends Component
             array_keys((array) config('demo.models', [])),
         ));
 
+        $tokenPercent = $mission && $mission->token_budget > 0
+            ? min(100, (int) round(($mission->tokens_used / $mission->token_budget) * 100))
+            : 0;
+
         return [
             'missions' => $this->visibleMissions()->with('target')->withCount('intents')->take(15)->get(),
             'targets' => $this->scannableTargets()->get(),
@@ -178,6 +211,8 @@ new #[Layout('layouts.app')] class extends Component
             'assetCount' => $nodes->where('graph_type', ArtexGraphNode::GRAPH_ASSET)->count(),
             'explorationCount' => $nodes->where('graph_type', ArtexGraphNode::GRAPH_EXPLORATION)->count(),
             'findingCount' => $nodes->where('kind', 'finding')->count(),
+            'syncedFindingsCount' => $mission?->scan ? (int) $mission->scan->findings_count : 0,
+            'tokenPercent' => $tokenPercent,
             'edges' => $edges,
             'selectedNode' => $selectedNode,
             'availableModels' => $availableModels,
@@ -209,6 +244,7 @@ new #[Layout('layouts.app')] class extends Component
             ->with([
                 'target',
                 'user',
+                'scan' => fn ($query) => $query->withCount('findings'),
                 'intents' => fn ($query) => $query->with('toolCall.tool')->orderBy('cycle')->orderByDesc('priority')->orderBy('id'),
                 'nodes' => fn ($query) => $query->oldest('id'),
                 'edges' => fn ($query) => $query->with(['source', 'target'])->oldest('id'),
@@ -228,13 +264,13 @@ new #[Layout('layouts.app')] class extends Component
         <div>
             <p class="eyebrow mb-1">Planner · Worker · Dual-Graph</p>
             <h1 class="page-title">ARTEX Orchestrator</h1>
-            <p class="page-description">Orkestrasi DAST multi-siklus berbasis arsitektur ARTEX di dalam guardrail scope, RBAC, dan tool non-destruktif Jejaksa.</p>
+            <p class="page-description">Orkestrasi DAST multi-siklus berbasis arsitektur ARTEX dengan sinkronisasi Scan/Findings, anggaran token, dan guardrail deny-path.</p>
         </div>
     </div>
 
     <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-teal-700/70 bg-teal-950/30 px-4 py-2.5 text-xs text-teal-100">
-        <span><strong>Guardrail aktif:</strong> hanya target <strong>verified</strong>, allowlist host, tool OWASP WSTG terdaftar, serta proteksi indirect prompt-injection.</span>
-        <span class="mono text-[11px] text-teal-300/90">Engine: Laravel Queue + Dual-Graph SQLite</span>
+        <span><strong>Guardrail aktif:</strong> hanya target <strong>verified</strong>, allowlist host, deny-path terproteksi, anggaran token, dan proteksi indirect prompt-injection.</span>
+        <span class="mono text-[11px] text-teal-300/90">Engine: Laravel Queue + Dual-Graph + Findings Sync</span>
     </div>
 
     @if($notice !== '')
@@ -253,7 +289,7 @@ new #[Layout('layouts.app')] class extends Component
                 <span class="text-[11px] muted mono">{{ $missions->count() }}</span>
             </div>
 
-            <div class="flex max-h-[580px] flex-col gap-2 overflow-y-auto">
+            <div class="flex max-h-[600px] flex-col gap-2 overflow-y-auto">
                 @forelse($missions as $item)
                     @php
                         $tone = match ($item->status) {
@@ -304,7 +340,7 @@ new #[Layout('layouts.app')] class extends Component
                     </div>
 
                     <form wire:submit="launchMission" class="space-y-4">
-                        <div class="grid gap-4 md:grid-cols-3">
+                        <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                             <div>
                                 <label for="artex-target" class="mb-1 block text-xs muted">Target berizin</label>
                                 <select id="artex-target" wire:model="targetId" class="text-sm">
@@ -315,11 +351,19 @@ new #[Layout('layouts.app')] class extends Component
                                 @error('targetId')<p class="error">{{ $message }}</p>@enderror
                             </div>
                             <div>
-                                <label for="artex-cycles" class="mb-1 block text-xs muted">Maksimum siklus Planner</label>
+                                <label for="artex-cycles" class="mb-1 block text-xs muted">Maksimum siklus</label>
                                 <select id="artex-cycles" wire:model="maxCycles" class="text-sm">
                                     <option value="1">1 siklus (cepat)</option>
                                     <option value="2">2 siklus (adaptif)</option>
                                     <option value="3">3 siklus (mendalam)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="artex-token-budget" class="mb-1 block text-xs muted">Anggaran token</label>
+                                <select id="artex-token-budget" wire:model="tokenBudget" class="text-sm mono">
+                                    <option value="5000">5.000 token</option>
+                                    <option value="20000">20.000 token</option>
+                                    <option value="50000">50.000 token</option>
                                 </select>
                             </div>
                             <div>
@@ -332,24 +376,43 @@ new #[Layout('layouts.app')] class extends Component
                             </div>
                         </div>
 
-                        <div>
-                            <label for="artex-objective" class="mb-1 block text-xs muted">Objektif DAST tingkat tinggi</label>
-                            <textarea
-                                id="artex-objective"
-                                wire:model="objective"
-                                rows="2"
-                                required
-                                maxlength="1000"
-                                placeholder="mis. Petakan permukaan aplikasi web target dan identifikasi miskonfigurasi header, cookie, CORS, serta file sensitif."
-                            ></textarea>
-                            @error('objective')<p class="error">{{ $message }}</p>@enderror
+                        <div class="grid gap-4 lg:grid-cols-3">
+                            <div class="lg:col-span-2">
+                                <label for="artex-objective" class="mb-1 block text-xs muted">Objektif DAST tingkat tinggi</label>
+                                <textarea
+                                    id="artex-objective"
+                                    wire:model="objective"
+                                    rows="2"
+                                    required
+                                    maxlength="1000"
+                                    placeholder="mis. Petakan permukaan aplikasi web target dan identifikasi miskonfigurasi header, cookie, CORS, serta file sensitif."
+                                ></textarea>
+                                @error('objective')<p class="error">{{ $message }}</p>@enderror
+                            </div>
+                            <div>
+                                <label for="artex-deny-paths" class="mb-1 block text-xs muted">Deny paths (dipisah koma)</label>
+                                <textarea
+                                    id="artex-deny-paths"
+                                    wire:model="denyPathsInput"
+                                    rows="2"
+                                    class="mono text-xs"
+                                    placeholder="/logout, /delete, /transfer"
+                                ></textarea>
+                                <p class="mt-1 text-[10px] muted">Path ini selalu diblokir Worker sebelum request keluar.</p>
+                            </div>
                         </div>
 
                         <div class="flex flex-wrap items-center justify-between gap-4">
-                            <label class="inline-flex cursor-pointer items-center gap-2.5 text-xs text-slate-300">
-                                <input type="checkbox" wire:model="requireApproval" class="h-4 w-4 rounded">
-                                <span>Persetujuan manusia (jeda setelah Planner menyusun intent sebelum Worker jalan)</span>
-                            </label>
+                            <div class="flex flex-wrap items-center gap-5">
+                                <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                                    <input type="checkbox" wire:model="syncToFindings" class="h-4 w-4 rounded">
+                                    <span>Catat temuan otomatis ke Scan &amp; Findings</span>
+                                </label>
+                                <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                                    <input type="checkbox" wire:model="requireApproval" class="h-4 w-4 rounded">
+                                    <span>Persetujuan manusia sebelum Worker jalan</span>
+                                </label>
+                            </div>
 
                             <button
                                 type="submit"
@@ -391,9 +454,22 @@ new #[Layout('layouts.app')] class extends Component
                                 <p class="mt-1 text-[11px] muted mono">
                                     Target: {{ $mission->target?->base_url }} · Model: {{ $mission->model_llm }} · Siklus {{ $mission->current_cycle }}/{{ $mission->max_cycles }}
                                 </p>
+                                @if(! empty($mission->deny_paths))
+                                    <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                                        <span class="text-[10px] uppercase tracking-wider muted">Deny:</span>
+                                        @foreach($mission->deny_paths as $path)
+                                            <span class="rounded border border-rose-500/40 bg-rose-950/30 px-2 py-0.5 text-[10px] mono text-rose-200">{{ $path }}</span>
+                                        @endforeach
+                                    </div>
+                                @endif
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2">
+                                @if($mission->scan_id !== null)
+                                    <a href="{{ route('scans.show', ['record' => $mission->scan_id]) }}" wire:navigate class="btn-secondary !min-h-[36px] text-xs">
+                                        Buka Scan #{{ $mission->scan_id }} &amp; Temuan
+                                    </a>
+                                @endif
                                 @if($mission->status === \App\Models\ArtexMission::AWAITING_APPROVAL && auth()->user()->can('update', $mission))
                                     <button
                                         type="button"
@@ -401,7 +477,7 @@ new #[Layout('layouts.app')] class extends Component
                                         wire:loading.attr="disabled"
                                         class="btn-primary !min-h-[36px] text-xs"
                                     >
-                                        <x-jejaksa.icon name="check" size="15" />Setujui & Jalankan Worker
+                                        <x-jejaksa.icon name="check" size="15" />Setujui &amp; Jalankan Worker
                                     </button>
                                 @endif
                                 @if($mission->isActive() && auth()->user()->can('update', $mission))
@@ -427,18 +503,32 @@ new #[Layout('layouts.app')] class extends Component
                             </div>
                         </div>
 
-                        <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
                                 <p class="text-[11px] uppercase tracking-wider muted">Asset Graph</p>
-                                <p class="mt-1 text-xl font-semibold text-slate-100 mono">{{ $assetCount }} node</p>
+                                <p class="mt-1 text-lg font-semibold text-slate-100 mono">{{ $assetCount }} node</p>
                             </div>
                             <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
                                 <p class="text-[11px] uppercase tracking-wider muted">Exploration Graph</p>
-                                <p class="mt-1 text-xl font-semibold text-slate-100 mono">{{ $explorationCount }} node</p>
+                                <p class="mt-1 text-lg font-semibold text-slate-100 mono">{{ $explorationCount }} node</p>
                             </div>
                             <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-                                <p class="text-[11px] uppercase tracking-wider muted">Temuan Terverifikasi</p>
-                                <p class="mt-1 text-xl font-semibold {{ $findingCount > 0 ? 'text-amber-300' : 'text-emerald-300' }} mono">{{ $findingCount }} celah</p>
+                                <p class="text-[11px] uppercase tracking-wider muted">Findings Tersinkron</p>
+                                <p class="mt-1 text-lg font-semibold {{ ($syncedFindingsCount > 0 || $findingCount > 0) ? 'text-amber-300' : 'text-emerald-300' }} mono">
+                                    {{ $mission->scan_id ? $syncedFindingsCount : $findingCount }} celah
+                                </p>
+                            </div>
+                            <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                                <div class="flex items-center justify-between text-[11px] uppercase tracking-wider muted">
+                                    <span>Anggaran Token</span>
+                                    <span class="mono">{{ $tokenPercent }}%</span>
+                                </div>
+                                <p class="mt-1 text-sm font-semibold {{ $mission->isTokenBudgetExceeded() ? 'text-rose-300' : 'text-teal-200' }} mono">
+                                    {{ number_format($mission->tokens_used) }} / {{ number_format($mission->token_budget) }}
+                                </p>
+                                <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                                    <div class="h-full rounded-full {{ $mission->isTokenBudgetExceeded() ? 'bg-rose-400' : 'bg-teal-400' }}" style="width: {{ $tokenPercent }}%"></div>
+                                </div>
                             </div>
                         </div>
 
@@ -525,63 +615,92 @@ new #[Layout('layouts.app')] class extends Component
                             </div>
                         </section>
 
-                        <section class="panel flex flex-col overflow-hidden" aria-label="Pipeline Intent Planner-Worker">
-                            <div class="panel-heading">
-                                <div>
-                                    <h3 class="text-sm font-semibold text-slate-100">Pipeline Planner → Worker</h3>
-                                    <p class="text-[11px] muted">Daftar intent yang dipecah Planner dan dieksekusi Worker via ToolExecutor.</p>
+                        <section class="panel flex flex-col overflow-hidden" aria-label="Pipeline Intent dan Evidence Log">
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 bg-slate-950/60 px-4 pt-2">
+                                <div class="flex items-center gap-5" role="tablist">
+                                    <button type="button" role="tab" wire:click="switchWorkerTab('pipeline')" aria-selected="{{ $workerTab === 'pipeline' ? 'true' : 'false' }}" class="tab {{ $workerTab === 'pipeline' ? 'active' : '' }}">
+                                        Pipeline Planner → Worker ({{ $mission->intents->count() }})
+                                    </button>
+                                    <button type="button" role="tab" wire:click="switchWorkerTab('traffic')" aria-selected="{{ $workerTab === 'traffic' ? 'true' : 'false' }}" class="tab {{ $workerTab === 'traffic' ? 'active' : '' }}">
+                                        Traffic &amp; Evidence Log
+                                    </button>
                                 </div>
                             </div>
 
-                            <div class="flex max-h-[520px] flex-col gap-3 overflow-y-auto p-4">
-                                @forelse($mission->intents as $intent)
-                                    @php
-                                        $intentTone = match ($intent->status) {
-                                            \App\Models\ArtexIntent::COMPLETED => 'success',
-                                            \App\Models\ArtexIntent::RUNNING, \App\Models\ArtexIntent::CLAIMED => 'info',
-                                            \App\Models\ArtexIntent::PENDING => 'warning',
-                                            \App\Models\ArtexIntent::FAILED => 'danger',
-                                            default => 'neutral',
-                                        };
-                                    @endphp
-                                    <div wire:key="artex-intent-{{ $intent->id }}" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3.5 text-xs">
-                                        <div class="flex items-start justify-between gap-2">
-                                            <div class="min-w-0">
-                                                <p class="font-semibold text-slate-100">{{ $intent->title }}</p>
-                                                <p class="mt-0.5 text-[11px] muted mono">
-                                                    Siklus #{{ $intent->cycle }} · {{ $intent->pillar }} · {{ $intent->tool_name }}
-                                                    @if($intent->worker_name) · {{ $intent->worker_name }} @endif
-                                                </p>
+                            @if($workerTab === 'pipeline')
+                                <div class="flex max-h-[520px] flex-col gap-3 overflow-y-auto p-4">
+                                    @forelse($mission->intents as $intent)
+                                        @php
+                                            $intentTone = match ($intent->status) {
+                                                \App\Models\ArtexIntent::COMPLETED => 'success',
+                                                \App\Models\ArtexIntent::RUNNING, \App\Models\ArtexIntent::CLAIMED => 'info',
+                                                \App\Models\ArtexIntent::PENDING => 'warning',
+                                                \App\Models\ArtexIntent::FAILED => 'danger',
+                                                default => 'neutral',
+                                            };
+                                        @endphp
+                                        <div wire:key="artex-intent-{{ $intent->id }}" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3.5 text-xs">
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div class="min-w-0">
+                                                    <p class="font-semibold text-slate-100">{{ $intent->title }}</p>
+                                                    <p class="mt-0.5 text-[11px] muted mono">
+                                                        Siklus #{{ $intent->cycle }} · {{ $intent->pillar }} · {{ $intent->tool_name }}
+                                                        @if($intent->worker_name) · {{ $intent->worker_name }} @endif
+                                                        @if($intent->duration_ms !== null) · {{ $intent->duration_ms }} ms @endif
+                                                    </p>
+                                                </div>
+                                                <div class="flex items-center gap-1.5 shrink-0">
+                                                    <x-jejaksa.badge :value="$intentTone" :label="$intent->status" />
+                                                    @if($mission->status === \App\Models\ArtexMission::AWAITING_APPROVAL && $intent->status === \App\Models\ArtexIntent::PENDING && auth()->user()->can('update', $mission))
+                                                        <button type="button" wire:click="skipIntent({{ $intent->id }})" class="rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-300 hover:border-rose-400 hover:text-rose-200">
+                                                            Lewati
+                                                        </button>
+                                                    @endif
+                                                </div>
                                             </div>
-                                            <div class="flex items-center gap-1.5 shrink-0">
-                                                <x-jejaksa.badge :value="$intentTone" :label="$intent->status" />
-                                                @if($mission->status === \App\Models\ArtexMission::AWAITING_APPROVAL && $intent->status === \App\Models\ArtexIntent::PENDING && auth()->user()->can('update', $mission))
-                                                    <button type="button" wire:click="skipIntent({{ $intent->id }})" class="rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-300 hover:border-rose-400 hover:text-rose-200">
-                                                        Lewati
-                                                    </button>
-                                                @endif
-                                            </div>
+
+                                            @if($intent->rationale)
+                                                <p class="mt-2 text-[11px] text-slate-400">{{ $intent->rationale }}</p>
+                                            @endif
+
+                                            @if($intent->result_summary)
+                                                <p class="mt-2 rounded bg-slate-950/70 px-2.5 py-1.5 text-[11px] text-teal-200">{{ $intent->result_summary }}</p>
+                                            @endif
+
+                                            @if($intent->toolCall?->hasil)
+                                                <details class="mt-2">
+                                                    <summary class="cursor-pointer text-[11px] text-link">Lihat jejak output tool</summary>
+                                                    <pre class="mt-1.5 max-h-40 overflow-auto rounded bg-slate-950 p-2.5 text-[11px] text-slate-300">{{ Str::limit(($intent->toolCall->hasil['output'] ?? json_encode($intent->toolCall->hasil)), 1400) }}</pre>
+                                                </details>
+                                            @endif
                                         </div>
-
-                                        @if($intent->rationale)
-                                            <p class="mt-2 text-[11px] text-slate-400">{{ $intent->rationale }}</p>
-                                        @endif
-
-                                        @if($intent->result_summary)
-                                            <p class="mt-2 rounded bg-slate-950/70 px-2.5 py-1.5 text-[11px] text-teal-200">{{ $intent->result_summary }}</p>
-                                        @endif
-
-                                        @if($intent->toolCall?->hasil)
-                                            <details class="mt-2">
-                                                <summary class="cursor-pointer text-[11px] text-link">Lihat jejak output tool</summary>
-                                                <pre class="mt-1.5 max-h-40 overflow-auto rounded bg-slate-950 p-2.5 text-[11px] text-slate-300">{{ Str::limit(($intent->toolCall->hasil['output'] ?? json_encode($intent->toolCall->hasil)), 1400) }}</pre>
-                                            </details>
-                                        @endif
-                                    </div>
-                                @empty
-                                    <p class="py-8 text-center text-xs muted">Planner belum menghasilkan intent.</p>
-                                @endforelse
-                            </div>
+                                    @empty
+                                        <p class="py-8 text-center text-xs muted">Planner belum menghasilkan intent.</p>
+                                    @endforelse
+                                </div>
+                            @else
+                                <div class="max-h-[520px] overflow-auto p-4">
+                                    @forelse($mission->intents as $intent)
+                                        <div wire:key="artex-traffic-{{ $intent->id }}" class="mb-2.5 rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs">
+                                            <div class="flex flex-wrap items-center justify-between gap-2 mono">
+                                                <span class="font-semibold text-teal-200">{{ $intent->tool_name }}</span>
+                                                <span class="text-[11px] muted">
+                                                    {{ $intent->started_at?->format('H:i:s') ?? '—' }}
+                                                    @if($intent->duration_ms !== null) · {{ $intent->duration_ms }} ms @endif
+                                                </span>
+                                            </div>
+                                            <p class="mt-1 truncate mono text-[11px] text-slate-300">{{ $intent->target_url }}</p>
+                                            @if($intent->toolCall?->hasil)
+                                                <pre class="mt-2 max-h-36 overflow-auto rounded bg-slate-900 p-2 text-[11px] text-slate-300">{{ Str::limit(($intent->toolCall->hasil['output'] ?? json_encode($intent->toolCall->hasil)), 1000) }}</pre>
+                                            @elseif($intent->error_msg)
+                                                <p class="mt-1.5 text-[11px] text-rose-300">{{ $intent->error_msg }}</p>
+                                            @endif
+                                        </div>
+                                    @empty
+                                        <p class="py-8 text-center text-xs muted">Belum ada jejak request terekam.</p>
+                                    @endforelse
+                                </div>
+                            @endif
                         </section>
                     </div>
 
@@ -595,7 +714,7 @@ new #[Layout('layouts.app')] class extends Component
             @else
                 <section class="panel empty py-20">
                     <h2 class="text-xl font-semibold">Belum ada misi ARTEX yang dipilih</h2>
-                    <p>Pilih target berstatus verified di formulir atas, tentukan objektif DAST, lalu jalankan Planner → Worker untuk memetakan Asset Graph dan Exploration Graph.</p>
+                    <p>Pilih target berstatus verified di formulir atas, tentukan objektif DAST, lalu jalankan Planner → Worker untuk memetakan Asset Graph, Exploration Graph, dan temuan resmi.</p>
                 </section>
             @endif
         </div>

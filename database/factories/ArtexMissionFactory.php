@@ -20,8 +20,12 @@ class ArtexMissionFactory extends Factory
             'objective' => 'Petakan permukaan aplikasi web dan audit konfigurasi keamanan OWASP WSTG.',
             'model_llm' => config('llm.model', 'qwen3:14b'),
             'status' => ArtexMission::QUEUED,
+            'sync_to_findings' => true,
             'current_cycle' => 0,
             'max_cycles' => 2,
+            'token_budget' => 20000,
+            'tokens_used' => 0,
+            'deny_paths' => ['/logout', '/delete', '/transfer'],
             'progress' => 0,
         ];
     }
