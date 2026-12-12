@@ -73,7 +73,7 @@ comments: id, user_id (FK cascade), commentable_type, commentable_id, isi (text)
 - `morphs('commentable')`; `Finding` dan `Report` punya `comments()` (`morphMany`), `User` punya `comments()`.
 - Tidak ada edit komentar (thread = catatan audit). Hapus hanya komentar sendiri.
 - `commentable_id` tidak bisa diberi FK → komentar dibersihkan di level model saat `Finding` / `Report` dihapus, termasuk saat terhapus berantai dari `Target` / `Scan` (cascade database tidak memicu event model). Wajib ada test-nya.
-- `scan_profiles.user_id` menandai profil pribadi. `is_builtin` menandai profil bawaan. Profil lama tanpa pemilik disimpan untuk riwayat dan dikeluarkan dari pilihan.
+- `scan_profiles.user_id` menandai profil pribadi. `is_builtin` menandai profil bawaan. Saat upgrade, 4 profil bawaan lama diakui sebagai bawaan. Profil lama buatan sendiri disimpan tanpa pemilik dan dikeluarkan dari pilihan; pemilik target hanya bisa melihatnya lewat scan miliknya.
 
 ## Seeder & admin di aplikasi desktop
 

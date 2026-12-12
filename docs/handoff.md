@@ -61,7 +61,7 @@ Satu sesi terhubung ke satu target dan bisa berisi beberapa scan, termasuk uji u
 
 ### Tahap 1: dua peran, Client langsung scan
 
-- [x] **1.1 Selesai di branch lokal `feat/be1-client-roles`, belum di-push atau di-merge.** Role lama dipindahkan ke Client, Client mendapat scan dan agent untuk target miliknya, dan akses lintas akun dibatasi. Di Docker (PHP 8.4): build frontend lulus, 248 tes lulus, `pint --test` lulus (177 file). Belum dicek manual di browser atau aplikasi Windows. (BE-1, menyentuh file FE dan BE-2)
+- [x] **1.1 Selesai di branch lokal `feat/be1-client-roles`, belum di-push atau di-merge.** Role lama dipindahkan ke Client, Client mendapat scan dan agent untuk target miliknya, dan akses lintas akun dibatasi. Di Docker (PHP 8.4): build frontend lulus, 252 tes lulus, `pint --test` lulus (178 file). Upgrade dari database `main` sudah dites di SQLite (lihat Upgrade tugas 1.1). Belum dicek manual di browser atau aplikasi Windows. (BE-1, menyentuh file FE dan BE-2)
 - [ ] 1.2 Hapus verifikasi target; host di luar whitelist ditolak saat target dibuat dan saat scan. (BE-1, FE)
 - [ ] 1.3 Uji ulang hanya menutup temuan kalau tool pemeriksanya berhasil jalan. (BE-2)
 - [ ] 1.4 Sertifikat terbit otomatis untuk Client kalau syaratnya terpenuhi. (BE-1, FE)
@@ -136,7 +136,11 @@ Tanpa queue worker, scan tertahan di antrean dan AI tidak menjawab. `composer ru
 ### Upgrade tugas 1.1
 
 - Jalankan `php artisan migrate` dan `php artisan db:seed --class=RolesAndAdminSeeder`. Akun lama berganti role dengan ID, login, dan data yang sama. Seeder boleh dijalankan ulang.
-- Profil lama tidak mencatat pemilik. Baris lama dipertahankan untuk referensi scan, tapi tidak bisa dipilih atau dipakai ulang. Seeder membuat ulang profil bawaan sebagai entri terpisah. Client dapat membuat profil pengganti dari Profil scan.
+- Profil bawaan lama dikenali oleh migrasi `2026_12_13_000002`: nama, tipe, dan daftar tool (urutannya juga) harus sama persis dengan 4 profil dari seeder `main`. Baris itu jadi `is_builtin` dengan ID tetap, tanpa salinan. Migrasi hanya jalan sekali, jadi profil pribadi yang dibuat sesudahnya tidak ikut jadi bawaan.
+- Profil lama buatan sendiri tidak punya pemilik, jadi tidak dibuka ke semua Client. Pemilik target tetap bisa melihat nama dan konfigurasinya di scan miliknya, tapi scan itu tidak bisa di-re-test atau dijalankan ulang (halaman menampilkan alasannya). Akibatnya temuan di scan itu tidak bisa diverifikasi lewat re-test. Buat profil pengganti lalu jalankan pemindaian baru.
+- Scan yang masih antre saat upgrade dan dibuat akun Analyst pada target milik orang lain akan gagal, karena akun itu sekarang Client. Habiskan antrean dulu sebelum upgrade. Akun Analyst lama juga kehilangan akses ke target orang lain.
+- Database yang sudah pernah menjalankan migrasi ini dari commit sebelum `dc8ca88` tidak diperbaiki otomatis, karena migrasi tidak jalan ulang.
+- Tes upgrade: `tests/Feature/Upgrade/ScanProfileUpgradeTest.php`.
 - Untuk demo baru gunakan `DEMO_CLIENT_PASSWORD`. Konfigurasi masih membaca `DEMO_ANALYST_PASSWORD` jika variabel baru kosong. Akun demo lama tetap memakai email dan kata sandi lamanya. Instalasi baru membuat `client-demo@example.test`.
 - Aksi Livewire dan job harus mengecek kepemilikan di server. Pakai `ScanProfile::visibleTo($user)` untuk daftar profil dan pemilihan ID. Client hanya boleh scan dan chat untuk data miliknya.
 
@@ -182,7 +186,7 @@ Kabari pemiliknya sebelum push kalau file mereka ikut berubah.
 
 - **Katalog tool menampilkan jumlah pemakaian gabungan semua akun** ke Client. Hanya angka, tanpa isi. Rapikan saat katalog pindah ke portal Admin (2.2).
 - **Halaman `/agent` tanpa target terverifikasi** menghasilkan 404 saat pesan dikirim, bukan pesan yang jelas. Sudah begitu sebelum 1.1.
-- **Upgrade dari database `main` yang sudah berisi data** belum dicoba utuh. Yang dites: migrasi role Analyst lewat seeder dua kali.
+- **Upgrade dari database `main` yang sudah berisi data** sudah dicoba di Docker dengan SQLite dan data buatan: database dibuat kode `main` (33db897), lalu `migrate` dan `RolesAndAdminSeeder` dua kali. Data utuh, profil bawaan tetap 4, dan re-test scan lama masuk antrean. Belum dicoba: MySQL, database asli tim, dan aplikasi Windows. Cadangkan database sebelum upgrade.
 - **Uji ulang bisa salah lulus.** `RunScan::closeFixedFindings` menganggap temuan sudah diperbaiki walaupun tool-nya gagal atau dimatikan. Diperbaiki di 1.3, wajib sebelum 1.4.
 - **PR #24 masih memakai role lama** dan menampilkan semua target `verified`. Perlu disesuaikan setelah 1.1 masuk.
 - **Tombol Batalkan di PR #24** bisa tertimpa kalau ditekan saat AI masih menyusun rencana. Ditemukan dari membaca kode, belum dicoba langsung.
