@@ -82,16 +82,16 @@ function mainData(): array
     $lookalike = oldProfile('Baseline Web', 'quick', ['check_tls']);
 
     $target = DB::table('targets')->insertGetId(['user_id' => $client->id, 'nama' => 'Target lama', 'base_url' => 'http://localhost:8000',
-        'lingkungan' => 'staging', 'status_verifikasi' => 'verified']);
+        'lingkungan' => 'staging', 'status_verifikasi' => 'verified', 'created_at' => now(), 'updated_at' => now()]);
     $scan = fn (int $profile) => DB::table('scans')->insertGetId(['target_id' => $target, 'scan_profile_id' => $profile,
-        'status' => Scan::COMPLETED, 'progress' => 100]);
+        'status' => Scan::COMPLETED, 'progress' => 100, 'created_at' => now(), 'updated_at' => now()]);
     $builtinScan = $scan($builtins[0]);
     $customScan = $scan($custom);
 
     $type = DB::table('vulnerability_types')->insertGetId(['nama' => 'CSP', 'kode_cwe' => 'CWE-693', 'kategori_owasp' => 'A05',
         'deskripsi' => 'x', 'rekomendasi' => 'x']);
     $finding = fn (int $scanId) => DB::table('findings')->insertGetId(['scan_id' => $scanId, 'vulnerability_type_id' => $type,
-        'severity' => 'medium', 'url_terdampak' => 'http://localhost:8000', 'status' => Finding::OPEN]);
+        'severity' => 'medium', 'url_terdampak' => 'http://localhost:8000', 'status' => Finding::OPEN, 'created_at' => now(), 'updated_at' => now()]);
 
     return compact('analyst', 'client', 'builtins', 'custom', 'lookalike', 'target', 'builtinScan', 'customScan')
         + ['builtinFinding' => $finding($builtinScan), 'customFinding' => $finding($customScan)];
