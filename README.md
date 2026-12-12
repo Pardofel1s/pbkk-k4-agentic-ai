@@ -239,7 +239,7 @@ php artisan test --compact tests/Feature/Api --stop-on-failure
 
 Cakupan meliputi pemilihan provider, fallback, autentikasi key provider, system prompt, streaming, penggunaan token, login/logout Sanctum, HTTP 401/422/502, format resource, serta penyimpanan log. `Http::fake()` digunakan untuk request LLM; hasil ini tidak membuktikan koneksi ke provider asli.
 
-Pengujian seluruh suite lokal terbaru berhasil: **225 passed, 916 assertions** (termasuk workspace, mesin scan, agent, RBAC, API, dan tool). CI GitHub Actions menjalankan suite yang sama.
+Pengujian seluruh suite lokal terbaru berhasil: **248 passed, 984 assertions** (termasuk workspace, mesin scan, agent, RBAC, API, dan tool). CI GitHub Actions menjalankan suite yang sama.
 
 ```bash
 npm ci

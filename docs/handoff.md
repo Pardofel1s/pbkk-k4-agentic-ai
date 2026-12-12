@@ -61,7 +61,7 @@ Satu sesi terhubung ke satu target dan bisa berisi beberapa scan, termasuk uji u
 
 ### Tahap 1: dua peran, Client langsung scan
 
-- [ ] **1.1 Selesai di branch lokal `feat/be1-client-roles`, belum di-push.** Role lama dipindahkan ke Client, Client mendapat scan dan agent untuk target miliknya, dan akses lintas akun dibatasi. (BE-1, menyentuh file FE dan BE-2)
+- [x] **1.1 Selesai di branch lokal `feat/be1-client-roles`, belum di-push atau di-merge.** Role lama dipindahkan ke Client, Client mendapat scan dan agent untuk target miliknya, dan akses lintas akun dibatasi. Di Docker (PHP 8.4): build frontend lulus, 248 tes lulus, `pint --test` lulus (177 file). Belum dicek manual di browser atau aplikasi Windows. (BE-1, menyentuh file FE dan BE-2)
 - [ ] 1.2 Hapus verifikasi target; host di luar whitelist ditolak saat target dibuat dan saat scan. (BE-1, FE)
 - [ ] 1.3 Uji ulang hanya menutup temuan kalau tool pemeriksanya berhasil jalan. (BE-2)
 - [ ] 1.4 Sertifikat terbit otomatis untuk Client kalau syaratnya terpenuhi. (BE-1, FE)
@@ -154,7 +154,8 @@ Kabari pemiliknya sebelum push kalau file mereka ikut berubah.
 
 - FE `resources/views/livewire/`: `pages/workspace.blade.php`, `agent/chat.blade.php`, dan `layout/navigation.blade.php`.
 - FE `resources/views/jejaksa/`: `findings.blade.php`, `reports.blade.php`, `report-export.blade.php`, `scan-profiles.blade.php`, `scans.blade.php`, `targets.blade.php`, `users.blade.php`, `partials/scan-table.blade.php`, dan `partials/target-form.blade.php`. Juga `resources/views/welcome.blade.php`.
-- BE-2 `app/Actions/`: `StartScan.php`, `GenerateReport.php`, dan penghapusan action pendaftaran role lama. Juga `app/Jobs/RunScan.php`, `app/Services/Agent/StartAgentTurn.php`, dan `app/Services/Scan/FindingRules.php`.
+- BE-2: `app/Jobs/RunScan.php`, `app/Services/Agent/StartAgentTurn.php`, dan `app/Services/Scan/FindingRules.php`.
+- BE-1: `app/Actions/StartScan.php`, `GenerateReport.php`, dan `RegisterAnalyst.php` (dihapus), ditambah model, policy, migrasi, seeder, `routes/api.php`, dan `config/demo.php`.
 
 ### Langkah tiap tugas
 
@@ -179,6 +180,9 @@ Kabari pemiliknya sebelum push kalau file mereka ikut berubah.
 
 ## 6. Yang perlu diwaspadai
 
+- **Katalog tool menampilkan jumlah pemakaian gabungan semua akun** ke Client. Hanya angka, tanpa isi. Rapikan saat katalog pindah ke portal Admin (2.2).
+- **Halaman `/agent` tanpa target terverifikasi** menghasilkan 404 saat pesan dikirim, bukan pesan yang jelas. Sudah begitu sebelum 1.1.
+- **Upgrade dari database `main` yang sudah berisi data** belum dicoba utuh. Yang dites: migrasi role Analyst lewat seeder dua kali.
 - **Uji ulang bisa salah lulus.** `RunScan::closeFixedFindings` menganggap temuan sudah diperbaiki walaupun tool-nya gagal atau dimatikan. Diperbaiki di 1.3, wajib sebelum 1.4.
 - **PR #24 masih memakai role lama** dan menampilkan semua target `verified`. Perlu disesuaikan setelah 1.1 masuk.
 - **Tombol Batalkan di PR #24** bisa tertimpa kalau ditekan saat AI masih menyusun rencana. Ditemukan dari membaca kode, belum dicoba langsung.
