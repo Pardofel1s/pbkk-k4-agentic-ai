@@ -1,8 +1,8 @@
 <?php
 
+use App\Models\ArtexMission;
 use App\Models\ChatMessage;
 use App\Models\ChatSession;
-use App\Models\Scan;
 use App\Models\Target;
 use App\Services\Agent\StartAgentTurn;
 use Illuminate\Validation\Rule;
@@ -44,6 +44,7 @@ new #[Layout('layouts.app')] class extends Component
         $this->sessionId = $sessionId;
     }
 
+    #[On('agent-session-new')]
     public function startSession(): void
     {
         $this->authorize('create', ChatSession::class);
@@ -59,6 +60,8 @@ new #[Layout('layouts.app')] class extends Component
             'model_llm' => $model,
         ])->id;
         $this->prompt = '';
+
+        $this->dispatch('agent-session-created', sessionId: $this->sessionId);
     }
 
     public function send(StartAgentTurn $agent): void
@@ -147,27 +150,31 @@ new #[Layout('layouts.app')] class extends Component
     }
 }; ?>
 
-<div class="ai-shell has-inspector">
-    <livewire:agent.session-sidebar :session-id="$sessionId" />
-
+<div class="ai-canvas" x-data="{ codeOpen: false }">
     <section class="ai-main" aria-label="Ruang obrolan asisten AI">
         <header class="ai-topbar">
-            <div class="flex min-w-0 items-center gap-2.5">
-                <h1 class="truncate text-sm font-semibold text-slate-100">
-                    {{ $session ? ($session->judul ?? 'Sesi #'.$session->id) : 'Asisten AI' }}
-                </h1>
+            <div class="flex min-w-0 items-center gap-3">
+                <div class="ai-mode-switch" role="navigation" aria-label="Mode asisten AI">
+                    <a href="{{ route('agent.chat') }}" wire:navigate class="ai-mode-pill is-active" aria-current="page">Chat AI</a>
+                    @can('viewAny', \App\Models\ArtexMission::class)
+                        <a href="{{ route('artex.console') }}" wire:navigate class="ai-mode-pill">ARTEX</a>
+                    @endcan
+                </div>
+
                 @if($session)
-                    <span class="hidden rounded-full border border-slate-800 bg-slate-900/80 px-2.5 py-0.5 text-[11px] mono text-slate-300 sm:inline-flex">
+                    <span class="hidden truncate text-xs font-medium text-slate-200 md:inline">{{ $session->judul ?? 'Sesi #'.$session->id }}</span>
+                    <span class="hidden rounded-full border border-slate-800 bg-slate-900/80 px-2.5 py-0.5 text-[11px] mono text-slate-400 sm:inline-flex">
                         {{ $session->model_llm ?? config('llm.model') }}
                     </span>
                 @endif
+
                 @if($busy)
                     <x-jejaksa.badge value="warning" label="Memproses…" />
                 @endif
             </div>
 
-            @can('create', App\Models\ChatSession::class)
-                <div class="flex shrink-0 items-center gap-2">
+            <div class="flex shrink-0 items-center gap-2">
+                @can('create', App\Models\ChatSession::class)
                     @if(config('demo.enabled'))
                         <div>
                             <label for="agent-demo-model" class="sr-only">Model sesi baru</label>
@@ -181,11 +188,19 @@ new #[Layout('layouts.app')] class extends Component
                             @enderror
                         </div>
                     @endif
-                    <button wire:click="startSession" wire:loading.attr="disabled" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-teal-700/80 bg-teal-950/50 px-3 py-1.5 text-xs font-medium text-teal-200 hover:border-teal-400">
-                        <x-jejaksa.icon name="plus" size="14" />Sesi baru
-                    </button>
-                </div>
-            @endcan
+                @endcan
+
+                <button
+                    type="button"
+                    @click="codeOpen = !codeOpen"
+                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors"
+                    :class="codeOpen ? 'border-teal-600/80 bg-teal-950/50 text-teal-200' : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'"
+                    :aria-expanded="codeOpen"
+                >
+                    <x-jejaksa.icon name="code" size="13" />
+                    <span>Kode ({{ count($codeBlocks) }})</span>
+                </button>
+            </div>
         </header>
 
         @if($session === null)
@@ -196,6 +211,11 @@ new #[Layout('layouts.app')] class extends Component
                     </div>
                     <h2 class="text-2xl font-semibold tracking-tight text-slate-100">Mulai sesi pengujian</h2>
                     <p class="mt-2 max-w-md text-sm muted">Buat sesi baru, pilih target berstatus verified, lalu tanyakan atau jalankan pemeriksaan keamanan web.</p>
+                    @can('create', App\Models\ChatSession::class)
+                        <button wire:click="startSession" wire:loading.attr="disabled" type="button" class="btn-primary mt-5 text-xs">
+                            <x-jejaksa.icon name="plus" size="15" />Sesi baru
+                        </button>
+                    @endcan
                 </div>
             </div>
         @else
@@ -238,7 +258,7 @@ new #[Layout('layouts.app')] class extends Component
                         @endif
                     @empty
                         <div class="py-16 text-center">
-                            <h2 class="text-xl font-semibold text-slate-100">Apa yang ingin diperiksa?</h2>
+                            <h2 class="text-2xl font-semibold tracking-tight text-slate-100">Apa yang ingin diperiksa?</h2>
                             <p class="mt-2 text-sm muted">Tulis tujuan pengujian pada target berizin untuk memulai percakapan.</p>
                         </div>
                     @endforelse
@@ -276,15 +296,14 @@ new #[Layout('layouts.app')] class extends Component
                         @keydown.meta.enter.prevent="$el.closest('form').requestSubmit()"
                     ></textarea>
 
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center justify-between gap-2 pt-1">
+                        <div class="flex items-center gap-2 min-w-0">
                             <label for="agent-target" class="sr-only">Target</label>
                             <select id="agent-target" wire:model="targetId" class="ai-pill-select">
                                 @foreach($targets as $target)
-                                    <option value="{{ $target->id }}">{{ $target->nama }} — {{ $target->base_url }}</option>
+                                    <option value="{{ $target->id }}">{{ $target->nama }}</option>
                                 @endforeach
                             </select>
-                            <span class="hidden text-[11px] muted sm:inline">Hanya target berizin. Jangan masukkan kredensial.</span>
                         </div>
 
                         <button
@@ -305,13 +324,18 @@ new #[Layout('layouts.app')] class extends Component
                         </button>
                     </div>
                 </form>
+                <p class="ai-composer-note">Hanya target berizin. Jangan masukkan kredensial sensitif.</p>
             </div>
         @endif
     </section>
 
-    <aside aria-labelledby="chat-code-heading" class="ai-drawer">
-        <div class="border-b border-slate-800/80 px-4 py-3">
+    {{-- Hidden-by-default Code Drawer (opens on click) --}}
+    <aside x-cloak x-show="codeOpen" aria-labelledby="chat-code-heading" class="ai-drawer">
+        <div class="flex items-center justify-between border-b border-slate-800/80 px-4 py-3">
             <h2 id="chat-code-heading" class="text-xs font-semibold uppercase tracking-wider text-slate-200">Kode dari Anda</h2>
+            <button type="button" @click="codeOpen = false" class="icon-btn !h-7 !w-7" aria-label="Tutup panel kode">
+                <x-jejaksa.icon name="close" size="14" />
+            </button>
         </div>
         <div class="flex-1 space-y-3 overflow-y-auto p-3.5">
             @forelse($codeBlocks as $block)

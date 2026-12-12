@@ -9,6 +9,7 @@ use App\Models\Target;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Volt\Component;
 
 new #[Layout('layouts.app')] class extends Component
@@ -35,8 +36,6 @@ new #[Layout('layouts.app')] class extends Component
 
     public string $workerTab = 'pipeline';
 
-    public bool $showInspector = true;
-
     public ?int $selectedNodeId = null;
 
     public string $notice = '';
@@ -50,6 +49,7 @@ new #[Layout('layouts.app')] class extends Component
         $this->modelLlm = (string) config('llm.model', 'qwen3:14b');
     }
 
+    #[On('artex-mission-new')]
     public function newMission(): void
     {
         $this->missionId = null;
@@ -57,9 +57,10 @@ new #[Layout('layouts.app')] class extends Component
         $this->notice = '';
     }
 
-    public function toggleInspector(): void
+    #[On('artex-mission-selected')]
+    public function selectMissionFromSidebar(int $missionId): void
     {
-        $this->showInspector = ! $this->showInspector;
+        $this->selectMission($missionId);
     }
 
     public function applyPreset(string $preset): void
@@ -104,6 +105,7 @@ new #[Layout('layouts.app')] class extends Component
         $this->selectedNodeId = null;
         $this->objective = '';
         $this->notice = "Misi ARTEX #{$mission->id} dijadwalkan untuk {$target->nama}.";
+        $this->dispatch('artex-mission-created', missionId: $mission->id);
     }
 
     public function selectMission(int $id): void
@@ -178,7 +180,6 @@ new #[Layout('layouts.app')] class extends Component
             $this->graphTab = $tab;
             $this->workerTab = 'pipeline';
             $this->selectedNodeId = null;
-            $this->showInspector = true;
         }
     }
 
@@ -186,7 +187,6 @@ new #[Layout('layouts.app')] class extends Component
     {
         if (in_array($tab, ['pipeline', 'traffic'], true)) {
             $this->workerTab = $tab;
-            $this->showInspector = true;
         }
     }
 
@@ -225,7 +225,6 @@ new #[Layout('layouts.app')] class extends Component
             : collect();
 
         return [
-            'missions' => $this->visibleMissions()->with('target')->withCount('intents')->take(20)->get(),
             'targets' => $this->scannableTargets()->get(),
             'mission' => $mission,
             'intentsByCycle' => $intentsByCycle,
@@ -281,87 +280,34 @@ new #[Layout('layouts.app')] class extends Component
     }
 }; ?>
 
-<div class="ai-shell {{ ($mission !== null && $showInspector) ? 'has-inspector' : '' }}">
-    {{-- Left History Rail (ChatGPT / Claude style) --}}
-    <aside class="ai-rail" aria-label="Riwayat misi ARTEX">
-        <div class="flex items-center justify-between gap-2 border-b border-slate-800/80 px-3 py-3">
-            <div class="flex items-center gap-2 min-w-0">
-                <span class="flex h-6 w-6 items-center justify-center rounded-md bg-teal-950 text-teal-300 border border-teal-800/70">
-                    <x-jejaksa.icon name="graph" size="14" />
-                </span>
-                <span class="truncate text-xs font-semibold text-slate-100">ARTEX</span>
-            </div>
-            @can('create', \App\Models\ArtexMission::class)
-                <button
-                    type="button"
-                    wire:click="newMission"
-                    class="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/70 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-teal-500/70 hover:text-teal-200"
-                >
-                    <x-jejaksa.icon name="plus" size="13" />Baru
-                </button>
-            @endcan
-        </div>
-
-        <div class="flex-1 overflow-y-auto p-2 space-y-1">
-            @forelse($missions as $item)
-                @php
-                    $dotColor = match ($item->status) {
-                        \App\Models\ArtexMission::COMPLETED => 'bg-emerald-400',
-                        \App\Models\ArtexMission::RUNNING, \App\Models\ArtexMission::PLANNING => 'bg-teal-400 animate-pulse',
-                        \App\Models\ArtexMission::AWAITING_APPROVAL, \App\Models\ArtexMission::QUEUED => 'bg-amber-400',
-                        \App\Models\ArtexMission::FAILED => 'bg-rose-400',
-                        default => 'bg-slate-500',
-                    };
-                @endphp
-                <button
-                    type="button"
-                    wire:key="artex-mission-{{ $item->id }}"
-                    wire:click="selectMission({{ $item->id }})"
-                    class="ai-rail-item {{ $missionId === $item->id ? 'is-active' : '' }}"
-                >
-                    <div class="flex items-center gap-2">
-                        <span class="h-1.5 w-1.5 shrink-0 rounded-full {{ $dotColor }}"></span>
-                        <span class="truncate text-xs font-medium text-slate-100">{{ Str::limit($item->objective, 44) }}</span>
-                    </div>
-                    <div class="mt-1 flex items-center justify-between pl-3.5 text-[10px] muted mono">
-                        <span class="truncate">{{ $item->target?->nama ?? 'Target' }}</span>
-                        <span class="shrink-0">#{{ $item->id }}</span>
-                    </div>
-                </button>
-            @empty
-                <div class="px-3 py-10 text-center text-xs muted">
-                    Belum ada riwayat misi.
-                </div>
-            @endforelse
-        </div>
-
-        <div class="border-t border-slate-800/80 px-3 py-2.5 text-[10px] muted">
-            Guardrail aktif · hanya target <span class="text-teal-300">verified</span>
-        </div>
-    </aside>
-
-    {{-- Center Conversation Canvas --}}
+<div class="ai-canvas" x-data="{ inspectorOpen: false }">
     <section class="ai-main" @if($polling) wire:poll.2s @endif aria-label="Workspace ARTEX">
-        @if($mission !== null)
-            @php
-                $missionTone = match ($mission->status) {
-                    \App\Models\ArtexMission::COMPLETED => 'success',
-                    \App\Models\ArtexMission::RUNNING, \App\Models\ArtexMission::PLANNING => 'info',
-                    \App\Models\ArtexMission::AWAITING_APPROVAL, \App\Models\ArtexMission::QUEUED => 'warning',
-                    \App\Models\ArtexMission::FAILED => 'danger',
-                    default => 'neutral',
-                };
-            @endphp
-            <header class="ai-topbar">
-                <div class="flex min-w-0 items-center gap-2.5">
-                    <h1 class="truncate text-sm font-semibold text-slate-100">Misi #{{ $mission->id }} · {{ $mission->target?->nama }}</h1>
-                    <x-jejaksa.badge :value="$missionTone" :label="$mission->status" />
-                    <span class="hidden rounded-full border border-slate-800 bg-slate-900/80 px-2.5 py-0.5 text-[11px] mono text-slate-300 md:inline-flex">
-                        {{ number_format($mission->tokens_used) }} / {{ number_format($mission->token_budget) }} tok
-                    </span>
+        <header class="ai-topbar">
+            <div class="flex min-w-0 items-center gap-3">
+                <div class="ai-mode-switch" role="navigation" aria-label="Mode asisten AI">
+                    @can('create', App\Models\ChatSession::class)
+                        <a href="{{ route('agent.chat') }}" wire:navigate class="ai-mode-pill">Chat AI</a>
+                    @endcan
+                    <a href="{{ route('artex.console') }}" wire:navigate class="ai-mode-pill is-active" aria-current="page">ARTEX</a>
                 </div>
 
-                <div class="flex shrink-0 items-center gap-2">
+                @if($mission !== null)
+                    @php
+                        $missionTone = match ($mission->status) {
+                            \App\Models\ArtexMission::COMPLETED => 'success',
+                            \App\Models\ArtexMission::RUNNING, \App\Models\ArtexMission::PLANNING => 'info',
+                            \App\Models\ArtexMission::AWAITING_APPROVAL, \App\Models\ArtexMission::QUEUED => 'warning',
+                            \App\Models\ArtexMission::FAILED => 'danger',
+                            default => 'neutral',
+                        };
+                    @endphp
+                    <span class="hidden truncate text-xs font-medium text-slate-200 md:inline">Misi #{{ $mission->id }} · {{ $mission->target?->nama }}</span>
+                    <x-jejaksa.badge :value="$missionTone" :label="$mission->status" />
+                @endif
+            </div>
+
+            <div class="flex shrink-0 items-center gap-2">
+                @if($mission !== null)
                     @if($mission->scan_id !== null)
                         <a href="{{ route('scans.show', ['record' => $mission->scan_id]) }}" wire:navigate class="rounded-lg border border-slate-700/80 bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-medium text-teal-200 hover:border-teal-500">
                             Buka Scan #{{ $mission->scan_id }} ({{ $syncedFindingsCount }})
@@ -374,15 +320,19 @@ new #[Layout('layouts.app')] class extends Component
                     @endif
                     <button
                         type="button"
-                        wire:click="toggleInspector"
-                        class="rounded-lg border px-2.5 py-1.5 text-[11px] font-medium {{ $showInspector ? 'border-teal-600/80 bg-teal-950/50 text-teal-200' : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500' }}"
+                        @click="inspectorOpen = !inspectorOpen"
+                        class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors"
+                        :class="inspectorOpen ? 'border-teal-600/80 bg-teal-950/50 text-teal-200' : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-500'"
+                        :aria-expanded="inspectorOpen"
                     >
-                        Inspector
+                        <x-jejaksa.icon name="graph" size="13" />
+                        <span>Inspector ({{ $assetCount + $explorationCount }})</span>
                     </button>
-                </div>
-            </header>
+                @endif
+            </div>
+        </header>
 
-            {{-- Razor-thin progress bar --}}
+        @if($mission !== null)
             <div class="h-0.5 w-full bg-slate-900" role="progressbar" aria-valuenow="{{ $mission->progress }}" aria-valuemin="0" aria-valuemax="100">
                 <div class="h-full bg-teal-400 transition-all duration-300" style="width: {{ $mission->progress }}%"></div>
             </div>
@@ -405,6 +355,8 @@ new #[Layout('layouts.app')] class extends Component
                             <span>{{ $mission->target?->base_url }}</span>
                             <span>·</span>
                             <span>{{ $mission->model_llm }}</span>
+                            <span>·</span>
+                            <span>{{ number_format($mission->tokens_used) }}/{{ number_format($mission->token_budget) }} tok</span>
                             @if(! empty($mission->deny_paths))
                                 <span>·</span>
                                 <span class="text-rose-300/90">deny: {{ implode(', ', $mission->deny_paths) }}</span>
@@ -412,7 +364,7 @@ new #[Layout('layouts.app')] class extends Component
                         </div>
                     </div>
 
-                    {{-- Claude Code-style Planner -> Worker Execution Steps --}}
+                    {{-- Claude Code-style Planner -> Worker Steps --}}
                     @if($intentsByCycle->isNotEmpty())
                         <div class="ai-assistant-row">
                             <span class="ai-assistant-avatar" aria-hidden="true">
@@ -424,7 +376,7 @@ new #[Layout('layouts.app')] class extends Component
                                         <div class="flex items-center gap-2 text-[11px] font-medium text-slate-400">
                                             <span class="mono uppercase tracking-wider text-teal-300/90">Siklus {{ $cycleNum }}/{{ $mission->max_cycles }}</span>
                                             <span class="text-slate-700">·</span>
-                                            <span>{{ $cycleIntents->count() }} tool direncanakan</span>
+                                            <span>{{ $cycleIntents->count() }} tool</span>
                                         </div>
 
                                         @foreach($cycleIntents as $intent)
@@ -480,7 +432,6 @@ new #[Layout('layouts.app')] class extends Component
                                     </div>
                                 @endforeach
 
-                                {{-- Inline Claude Code Permission Prompt --}}
                                 @if($mission->status === \App\Models\ArtexMission::AWAITING_APPROVAL && auth()->user()->can('update', $mission))
                                     <div class="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4">
                                         <p class="text-xs font-semibold text-amber-200">Menunggu persetujuan sebelum Worker mengeksekusi tool</p>
@@ -499,7 +450,6 @@ new #[Layout('layouts.app')] class extends Component
                         </div>
                     @endif
 
-                    {{-- Live Thinking Indicator --}}
                     @if($polling)
                         <div class="ai-assistant-row">
                             <span class="ai-assistant-avatar animate-pulse" aria-hidden="true">
@@ -523,7 +473,6 @@ new #[Layout('layouts.app')] class extends Component
                         </div>
                     @endif
 
-                    {{-- Unboxed Editorial Assistant Synthesis (ChatGPT / Claude style) --}}
                     @if($mission->summary)
                         <div class="ai-assistant-row">
                             <span class="ai-assistant-avatar" aria-hidden="true">
@@ -532,14 +481,12 @@ new #[Layout('layouts.app')] class extends Component
                             <div class="min-w-0 flex-1">
                                 <div class="chat-md text-[14.5px] leading-relaxed text-slate-200">{!! Str::markdown($mission->summary, ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}</div>
                                 <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-800/80 pt-3 text-[11px] muted mono">
-                                    <span>{{ $assetCount }} aset</span>
-                                    <span>·</span>
-                                    <span>{{ $explorationCount }} cek</span>
+                                    <button type="button" @click="inspectorOpen = true" class="text-link">Asset ({{ $assetCount }}) · Exploration ({{ $explorationCount }})</button>
                                     <span>·</span>
                                     <span class="{{ ($syncedFindingsCount > 0 || $findingCount > 0) ? 'text-amber-300' : 'text-emerald-300' }}">{{ $mission->scan_id ? $syncedFindingsCount : $findingCount }} temuan</span>
                                     @if($mission->scan_id)
                                         <span>·</span>
-                                        <a href="{{ route('scans.show', ['record' => $mission->scan_id]) }}" wire:navigate class="text-link">Lihat di Scan #{{ $mission->scan_id }} →</a>
+                                        <a href="{{ route('scans.show', ['record' => $mission->scan_id]) }}" wire:navigate class="text-link">Scan #{{ $mission->scan_id }} →</a>
                                     @endif
                                 </div>
                             </div>
@@ -548,15 +495,14 @@ new #[Layout('layouts.app')] class extends Component
                 </div>
             </div>
         @else
-            {{-- Centered ChatGPT / Claude Welcome Canvas --}}
             <div class="ai-stream flex items-center justify-center">
-                <div class="ai-stream-inner flex flex-col items-center text-center py-8">
+                <div class="ai-stream-inner flex flex-col items-center py-8 text-center">
                     <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-teal-700/70 bg-teal-950/50 text-teal-300">
                         <x-jejaksa.icon name="graph" size="22" />
                     </div>
                     <h1 class="text-2xl font-semibold tracking-tight text-slate-100 md:text-3xl">Apa yang ingin diaudit hari ini?</h1>
-                    <p class="mt-2 max-w-lg text-sm muted">
-                        ARTEX memecah objektif DAST menjadi langkah Planner → Worker, membangun Asset &amp; Exploration Graph, lalu mencatat temuan terverifikasi ke Jejaksa.
+                    <p class="mt-2 max-w-md text-sm muted">
+                        Planner memecah objektif DAST menjadi langkah Worker, memetakan Dual-Graph, lalu mencatat temuan ke Jejaksa.
                     </p>
 
                     @can('create', \App\Models\ArtexMission::class)
@@ -576,7 +522,6 @@ new #[Layout('layouts.app')] class extends Component
             </div>
         @endif
 
-        {{-- Floating Bottom Command Composer (Claude Code / ChatGPT style) --}}
         @can('create', \App\Models\ArtexMission::class)
             <div class="ai-composer-wrap" x-data="{ openOptions: false }">
                 <form wire:submit="launchMission" class="ai-composer">
@@ -598,7 +543,6 @@ new #[Layout('layouts.app')] class extends Component
                     @error('objective')<p class="px-1 pb-2 text-xs text-rose-300">{{ $message }}</p>@enderror
                     @error('targetId')<p class="px-1 pb-2 text-xs text-rose-300">{{ $message }}</p>@enderror
 
-                    {{-- Collapsible Mission Options Drawer inside Composer --}}
                     <div x-cloak x-show="openOptions" class="mb-2.5 grid gap-3 rounded-xl border border-slate-800 bg-[#09111f] p-3 text-xs sm:grid-cols-3">
                         <div>
                             <label for="artex-cycles" class="mb-1 block text-[11px] muted">Maksimum siklus</label>
@@ -620,7 +564,7 @@ new #[Layout('layouts.app')] class extends Component
                             <label for="artex-deny-paths" class="mb-1 block text-[11px] muted">Deny paths</label>
                             <input id="artex-deny-paths" type="text" wire:model="denyPathsInput" class="!py-1.5 text-xs mono" placeholder="/logout, /delete, /transfer">
                         </div>
-                        <div class="flex flex-wrap items-center gap-5 sm:col-span-3 pt-1">
+                        <div class="flex flex-wrap items-center gap-5 pt-1 sm:col-span-3">
                             <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
                                 <input type="checkbox" wire:model="syncToFindings" class="h-3.5 w-3.5 rounded">
                                 <span>Catat ke Scan &amp; Findings</span>
@@ -632,8 +576,8 @@ new #[Layout('layouts.app')] class extends Component
                         </div>
                     </div>
 
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center justify-between gap-2 pt-1">
+                        <div class="flex flex-wrap items-center gap-2 min-w-0">
                             <label for="artex-target" class="sr-only">Target berizin</label>
                             <select id="artex-target" wire:model="targetId" class="ai-pill-select">
                                 @foreach($targets as $target)
@@ -676,26 +620,32 @@ new #[Layout('layouts.app')] class extends Component
                         </button>
                     </div>
                 </form>
+                <p class="ai-composer-note">Guardrail aktif: hanya target verified, allowlist host, deny-path, dan tool OWASP WSTG non-destruktif.</p>
             </div>
         @endcan
     </section>
 
-    {{-- Right Dual-Graph & Traffic Inspector Drawer --}}
-    @if($mission !== null && $showInspector)
-        <aside class="ai-drawer" aria-label="Inspector Dual-Graph dan Traffic Log">
-            <div class="flex items-center gap-4 border-b border-slate-800/80 px-4 pt-2" role="tablist">
-                <button type="button" role="tab" wire:click="switchGraphTab('asset')" aria-selected="{{ ($workerTab === 'pipeline' && $graphTab === 'asset') ? 'true' : 'false' }}" class="tab text-xs {{ ($workerTab === 'pipeline' && $graphTab === 'asset') ? 'active' : '' }}">
-                    Asset ({{ $assetCount }})
-                </button>
-                <button type="button" role="tab" wire:click="switchGraphTab('exploration')" aria-selected="{{ ($workerTab === 'pipeline' && $graphTab === 'exploration') ? 'true' : 'false' }}" class="tab text-xs {{ ($workerTab === 'pipeline' && $graphTab === 'exploration') ? 'active' : '' }}">
-                    Exploration ({{ $explorationCount }})
-                </button>
-                <button type="button" role="tab" wire:click="switchWorkerTab('traffic')" aria-selected="{{ $workerTab === 'traffic' ? 'true' : 'false' }}" class="tab text-xs {{ $workerTab === 'traffic' ? 'active' : '' }}">
-                    Traffic
+    {{-- Hidden-by-default Right Inspector Drawer (opens on demand) --}}
+    @if($mission !== null)
+        <aside x-cloak x-show="inspectorOpen" class="ai-drawer" aria-label="Inspector Dual-Graph dan Traffic Log">
+            <div class="flex items-center justify-between border-b border-slate-800/80 px-4 pt-2">
+                <div class="flex items-center gap-4" role="tablist">
+                    <button type="button" role="tab" wire:click="switchGraphTab('asset')" aria-selected="{{ ($workerTab === 'pipeline' && $graphTab === 'asset') ? 'true' : 'false' }}" class="tab text-xs {{ ($workerTab === 'pipeline' && $graphTab === 'asset') ? 'active' : '' }}">
+                        Asset ({{ $assetCount }})
+                    </button>
+                    <button type="button" role="tab" wire:click="switchGraphTab('exploration')" aria-selected="{{ ($workerTab === 'pipeline' && $graphTab === 'exploration') ? 'true' : 'false' }}" class="tab text-xs {{ ($workerTab === 'pipeline' && $graphTab === 'exploration') ? 'active' : '' }}">
+                        Exploration ({{ $explorationCount }})
+                    </button>
+                    <button type="button" role="tab" wire:click="switchWorkerTab('traffic')" aria-selected="{{ $workerTab === 'traffic' ? 'true' : 'false' }}" class="tab text-xs {{ $workerTab === 'traffic' ? 'active' : '' }}">
+                        Traffic
+                    </button>
+                </div>
+                <button type="button" @click="inspectorOpen = false" class="icon-btn !h-7 !w-7 mb-1" aria-label="Tutup inspector">
+                    <x-jejaksa.icon name="close" size="14" />
                 </button>
             </div>
 
-            <div class="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+            <div class="flex-1 space-y-2.5 overflow-y-auto p-3.5">
                 @if($workerTab === 'traffic')
                     @forelse($mission->intents as $intent)
                         <div wire:key="artex-traffic-{{ $intent->id }}" class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs">
