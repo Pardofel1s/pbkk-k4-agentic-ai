@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AllowedHost;
 use App\Models\Target;
 use App\Models\User;
 use App\Tools\CheckSecurityHeadersTool;
@@ -18,16 +19,33 @@ beforeEach(function () {
 it('only allows localhost and 127.0.0.1 by default', function () {
     Http::fake();
 
-    expect(config('llm.allowed_hosts'))->toBe(['localhost', '127.0.0.1'])
+    expect(AllowedHost::query()->where('is_active', true)->orderBy('host')->pluck('host')->all())
+        ->toBe(['127.0.0.1', 'localhost'])
         ->and(fn () => (new CheckSecurityHeadersTool())->handle(['url' => 'https://example.test'], $this->context))
         ->toThrow(ValidationException::class);
 
     Http::assertNothingSent();
 });
 
+it('sends no request when the database host is inactive or the allowlist is empty', function (bool $registerHost) {
+    Http::fake();
+    config()->set('llm.allowed_hosts', ['example.test']);
+    AllowedHost::query()->delete();
+
+    if ($registerHost) {
+        AllowedHost::factory()->create(['host' => 'example.test', 'is_active' => false]);
+    }
+
+    expect(fn () => (new CheckSecurityHeadersTool())->handle(['url' => 'https://example.test'], $this->context))
+        ->toThrow(ValidationException::class, 'outside the scope');
+
+    Http::assertNothingSent();
+})->with([true, false]);
+
 describe('with example.test allowed', function () {
     beforeEach(function () {
-        config()->set('llm.allowed_hosts', ['example.test', 'other.test']);
+        AllowedHost::factory()->create(['host' => 'example.test']);
+        AllowedHost::factory()->create(['host' => 'other.test']);
     });
 
     it('exposes an OpenAI-compatible schema', function () {

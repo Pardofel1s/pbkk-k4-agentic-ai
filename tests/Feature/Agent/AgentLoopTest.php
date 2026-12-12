@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AllowedHost;
 use App\Models\ChatSession;
 use App\Models\Scan;
 use App\Models\Target;
@@ -61,7 +62,8 @@ function sentToolMessage(string $callId): ?array
 beforeEach(function () {
     config()->set('llm.base_url', 'https://llm.test/v1');
     config()->set('llm.api_key', null);
-    config()->set('llm.allowed_hosts', ['example.test', 'other.test']);
+    AllowedHost::factory()->create(['host' => 'example.test']);
+    AllowedHost::factory()->create(['host' => 'other.test']);
 
     $this->analyst = User::factory()->create()->assignRole('analyst');
     $this->target = Target::factory()->create(['base_url' => 'https://example.test', 'status_verifikasi' => Target::VERIFIED]);

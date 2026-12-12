@@ -1,7 +1,7 @@
 # PBKK Kelompok 4 - Team Rules
 
 - Before starting a task, read `README.md` (roles, area ownership, task checklist, ERD), `docs/rancangan.md` (DAST case study) and `docs/rbac.md` (roles, permissions, policies — check permissions, never role names). Ask the user which role they have if it is unclear.
-- Security tools must only reach hosts on the allowlist (`config('llm.allowed_hosts')`) and the target's `target_scope_rules`. Never point tools at third-party systems; demos run against our own local dummy target.
+- Security tools must only reach exact, active hosts in `allowed_hosts` that also meet the target's `target_scope_rules`. Never point tools at third-party systems; demos run against our own local dummy target.
 - Stack is fixed by the course: Laravel 13, Breeze (Livewire/Volt class API), Livewire 3, SQLite + Eloquent, Spatie Permission, NativePHP Desktop, Pest. Do not swap or add frameworks.
 - Code style is PSR-12 (`vendor/bin/pint`). Code and identifiers in English; README and PR text may be Indonesian.
 - Never commit to `main`. Branch as `<type>/<area>-<desc>` (e.g. `feat/be1-chat-models`), Conventional Commits, PR with green CI and every "Cek sebelum merge" checklist item ticked (self-merge allowed).

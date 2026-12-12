@@ -66,6 +66,7 @@ class RolesAndAdminSeeder extends Seeder
         $registrar->forgetCachedPermissions();
 
         $this->seedAdmin();
+        $this->call(AllowedHostSeeder::class);
     }
 
     private function seedAdmin(): void

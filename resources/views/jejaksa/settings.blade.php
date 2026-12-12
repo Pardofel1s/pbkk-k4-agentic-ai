@@ -12,13 +12,13 @@
             <a class="btn-secondary mt-5" href="{{ route('profile') }}" wire:navigate>Edit profil & keamanan<x-jejaksa.icon name="arrow" size="16" /></a>
         </section>
         <section class="panel">
-            <div class="panel-heading"><h2 class="font-semibold">Layanan</h2><span class="text-xs muted">Dibaca dari konfigurasi server</span></div>
+            <div class="panel-heading"><h2 class="font-semibold">Layanan</h2></div>
             <div class="divide-y divide-slate-700 px-6">
                 @foreach([
                     ['LLM', 'Model '.config('llm.model').' via '.(parse_url((string) config('llm.base_url'), PHP_URL_HOST) ?: '—'), filled(config('llm.api_key')) ? 'active' : 'failed', filled(config('llm.api_key')) ? 'API key terpasang' : 'API key kosong'],
                     ['Ollama lokal', 'Penyedia utama, Senopati sebagai fallback', config('llm.ollama.enabled') ? 'active' : 'inactive', config('llm.ollama.enabled') ? 'Aktif' : 'Nonaktif'],
                     ['Antrean (queue)', 'Scan dan agent berjalan di worker: php artisan queue:work', 'active', config('queue.default')],
-                    ['Host yang boleh diuji', implode(', ', config('llm.allowed_hosts', [])), 'active', count(config('llm.allowed_hosts', [])).' host'],
+                    ['Host yang boleh diuji', $activeAllowedHosts->implode(', ') ?: 'Belum ada host aktif.', $activeAllowedHosts->isEmpty() ? 'inactive' : 'active', $activeAllowedHosts->count().' host'],
                     ['Batas agent', config('llm.max_steps').' langkah · '.config('llm.turn_timeout').' detik per giliran', 'active', 'Aktif'],
                 ] as [$name, $description, $status, $label])
                     <div class="flex flex-wrap items-center justify-between gap-3 py-5">

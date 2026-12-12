@@ -45,7 +45,7 @@ class DatabaseSeeder extends Seeder
             ScanProfile::query()->create(['nama' => $nama, 'tipe' => $tipe, 'deskripsi' => $deskripsi, 'pengaturan' => ['tools' => $tools]]);
         }
 
-        // Team-owned deployments we may test; their hosts must also be in LLM_TOOL_ALLOWED_HOSTS.
+        // Team-owned deployments we may test; their hosts must also be active in the allowlist.
         // The local app is seeded last so /agent picks it as the default target.
         foreach ([
             'SchemaCrypt' => 'https://sch-schemacrypt.vercel.app',

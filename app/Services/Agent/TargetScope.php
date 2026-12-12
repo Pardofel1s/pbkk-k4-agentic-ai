@@ -2,6 +2,7 @@
 
 namespace App\Services\Agent;
 
+use App\Models\AllowedHost;
 use App\Models\Target;
 use App\Models\TargetScopeRule;
 use Illuminate\Support\Str;
@@ -13,7 +14,7 @@ use Illuminate\Support\Str;
  * - the scheme is http or https;
  * - the port is the target's base_url port (80/443 when none is written), so a
  *   target on localhost:8080 cannot reach other services on localhost;
- * - the host is in config('llm.allowed_hosts') (hosts we own or may test);
+ * - the exact host is active in the database allowlist (hosts we own or may test);
  * - the host is the target's own base_url host or matches an `include` rule;
  * - the host matches no `exclude` rule (exclude always wins).
  */
@@ -32,7 +33,9 @@ class TargetScope
             return false;
         }
 
-        if (! in_array($host, array_map('strtolower', config('llm.allowed_hosts', [])), true)) {
+        $allowedHost = AllowedHost::query()->where('host', $host)->where('is_active', true)->value('host');
+
+        if ($allowedHost !== $host) {
             return false;
         }
 
