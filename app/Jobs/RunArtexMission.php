@@ -67,12 +67,17 @@ class RunArtexMission implements ShouldQueue
         } catch (Throwable $e) {
             report($e);
 
-            $mission->update([
-                'status' => ArtexMission::FAILED,
-                'error_msg' => mb_substr($e->getMessage(), 0, 500),
-                'finished_at' => now(),
-            ]);
-            $mission->scan?->update(['status' => Scan::FAILED, 'finished_at' => now()]);
+            if ($mission->fresh()?->status !== ArtexMission::CANCELLED) {
+                $mission->update([
+                    'status' => ArtexMission::FAILED,
+                    'error_msg' => mb_substr($e->getMessage(), 0, 500),
+                    'finished_at' => now(),
+                ]);
+                Scan::query()
+                    ->whereKey($mission->scan_id)
+                    ->where('status', '!=', Scan::CANCELLED)
+                    ->update(['status' => Scan::FAILED, 'finished_at' => now()]);
+            }
         } finally {
             $this->releaseLock($mission->target_id);
         }
@@ -83,12 +88,17 @@ class RunArtexMission implements ShouldQueue
         $mission = ArtexMission::query()->with('scan')->find($this->missionId);
 
         if ($mission !== null) {
-            $mission->update([
-                'status' => ArtexMission::FAILED,
-                'error_msg' => $exception ? mb_substr($exception->getMessage(), 0, 500) : 'Worker berhenti tak terduga.',
-                'finished_at' => now(),
-            ]);
-            $mission->scan?->update(['status' => Scan::FAILED, 'finished_at' => now()]);
+            if ($mission->status !== ArtexMission::CANCELLED) {
+                $mission->update([
+                    'status' => ArtexMission::FAILED,
+                    'error_msg' => $exception ? mb_substr($exception->getMessage(), 0, 500) : 'Worker berhenti tak terduga.',
+                    'finished_at' => now(),
+                ]);
+                Scan::query()
+                    ->whereKey($mission->scan_id)
+                    ->where('status', '!=', Scan::CANCELLED)
+                    ->update(['status' => Scan::FAILED, 'finished_at' => now()]);
+            }
 
             $this->releaseLock($mission->target_id);
         }

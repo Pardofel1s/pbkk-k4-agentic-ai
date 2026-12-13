@@ -28,15 +28,27 @@ class ArtexOrchestrator
         $budget = max(60, (int) config('llm.turn_timeout', 420));
         $deadline = now()->getTimestamp() + $budget;
 
+        if ($this->isCancelled($mission)) {
+            $this->skipRemainingIntents($mission);
+
+            return $this->finishCancelled($mission);
+        }
+
         if (! $resumeApproved) {
-            $mission->update([
+            $initialProgress = max(5, (int) $mission->progress);
+
+            if (! $this->transitionUnlessCancelled($mission, [
                 'status' => ArtexMission::PLANNING,
                 'started_at' => $mission->started_at ?? now(),
-                'progress' => max(5, (int) $mission->progress),
+                'progress' => $initialProgress,
                 'error_msg' => null,
-            ]);
+            ])) {
+                $this->skipRemainingIntents($mission);
 
-            $this->syncScan($mission, Scan::RUNNING, max(5, (int) $mission->progress), markStarted: true);
+                return $this->finishCancelled($mission);
+            }
+
+            $this->syncScan($mission, Scan::RUNNING, $initialProgress, markStarted: true);
             $this->graph->seedTargetSurface($mission);
         }
 
@@ -47,6 +59,8 @@ class ArtexOrchestrator
 
         for ($cycle = $startCycle; $cycle <= $maxCycles; $cycle++) {
             if ($this->isCancelled($mission)) {
+                $this->skipRemainingIntents($mission);
+
                 return $this->finishCancelled($mission);
             }
 
@@ -68,12 +82,22 @@ class ArtexOrchestrator
                     break;
                 }
 
-                $mission->update([
+                if (! $this->transitionUnlessCancelled($mission, [
                     'status' => ArtexMission::PLANNING,
                     'current_cycle' => $cycle,
-                ]);
+                ])) {
+                    $this->skipRemainingIntents($mission);
+
+                    return $this->finishCancelled($mission);
+                }
 
                 $intents = $this->planner->planCycle($mission, $cycle, $recentEvidence);
+
+                if ($this->isCancelled($mission)) {
+                    $this->skipRemainingIntents($mission);
+
+                    return $this->finishCancelled($mission);
+                }
 
                 if ($intents->isEmpty()) {
                     break;
@@ -81,10 +105,16 @@ class ArtexOrchestrator
 
                 if ($mission->require_approval) {
                     $progress = min(90, max(15, (int) $mission->progress));
-                    $mission->update([
+
+                    if (! $this->transitionUnlessCancelled($mission, [
                         'status' => ArtexMission::AWAITING_APPROVAL,
                         'progress' => $progress,
-                    ]);
+                    ])) {
+                        $this->skipRemainingIntents($mission);
+
+                        return $this->finishCancelled($mission);
+                    }
+
                     $this->syncScan($mission, Scan::RUNNING, $progress);
 
                     return $mission->fresh();
@@ -95,7 +125,12 @@ class ArtexOrchestrator
                 continue;
             }
 
-            $mission->update(['status' => ArtexMission::RUNNING]);
+            if (! $this->transitionUnlessCancelled($mission, ['status' => ArtexMission::RUNNING])) {
+                $this->skipRemainingIntents($mission);
+
+                return $this->finishCancelled($mission);
+            }
+
             $cycleEvidence = [];
             $totalInCycle = $intents->count();
 
@@ -121,7 +156,13 @@ class ArtexOrchestrator
 
                 $cycleShare = 85 / $maxCycles;
                 $progress = min(92, (int) round(5 + (($cycle - 1) * $cycleShare) + ((($index + 1) / $totalInCycle) * $cycleShare)));
-                $mission->update(['progress' => $progress]);
+
+                if (! $this->transitionUnlessCancelled($mission, ['progress' => $progress])) {
+                    $this->skipRemainingIntents($mission);
+
+                    return $this->finishCancelled($mission);
+                }
+
                 $this->syncScan($mission, Scan::RUNNING, $progress);
             }
 
@@ -129,25 +170,58 @@ class ArtexOrchestrator
         }
 
         if ($this->isCancelled($mission)) {
+            $this->skipRemainingIntents($mission);
+
             return $this->finishCancelled($mission);
         }
 
         $summary = $this->planner->synthesizeSummary($mission->fresh());
 
+        if ($this->isCancelled($mission)) {
+            $this->skipRemainingIntents($mission);
+
+            return $this->finishCancelled($mission);
+        }
+
         if ($stoppedByTokenBudget) {
             $summary .= "\n\n> **Catatan Anggaran Token:** Siklus perencanaan berikutnya dihentikan otomatis karena penggunaan token mencapai batas ({$mission->fresh()->tokens_used}/{$mission->token_budget} token).";
         }
 
-        $mission->update([
+        if (! $this->transitionUnlessCancelled($mission, [
             'status' => ArtexMission::COMPLETED,
             'progress' => 100,
             'summary' => $summary,
             'finished_at' => now(),
-        ]);
+        ])) {
+            $this->skipRemainingIntents($mission);
+
+            return $this->finishCancelled($mission);
+        }
 
         $this->syncScan($mission, Scan::COMPLETED, 100, markFinished: true);
 
         return $mission->fresh();
+    }
+
+    /**
+     * Atomically update mission attributes only while it has not been cancelled.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function transitionUnlessCancelled(ArtexMission $mission, array $attributes): bool
+    {
+        $updated = ArtexMission::query()
+            ->whereKey($mission->id)
+            ->where('status', '!=', ArtexMission::CANCELLED)
+            ->update($attributes);
+
+        if ($updated === 0) {
+            return false;
+        }
+
+        $mission->forceFill($attributes);
+
+        return true;
     }
 
     private function syncScan(
@@ -157,7 +231,7 @@ class ArtexOrchestrator
         bool $markStarted = false,
         bool $markFinished = false,
     ): void {
-        if (! $mission->sync_to_findings || $mission->scan === null) {
+        if (! $mission->sync_to_findings || $mission->scan_id === null) {
             return;
         }
 
@@ -166,7 +240,7 @@ class ArtexOrchestrator
             'progress' => $progress,
         ];
 
-        if ($markStarted && $mission->scan->started_at === null) {
+        if ($markStarted && $mission->scan?->started_at === null) {
             $updates['started_at'] = now();
         }
 
@@ -174,7 +248,13 @@ class ArtexOrchestrator
             $updates['finished_at'] = now();
         }
 
-        $mission->scan->update($updates);
+        $query = Scan::query()->whereKey($mission->scan_id);
+
+        if ($status !== Scan::CANCELLED) {
+            $query->where('status', '!=', Scan::CANCELLED);
+        }
+
+        $query->update($updates);
     }
 
     private function isCancelled(ArtexMission $mission): bool
@@ -195,7 +275,12 @@ class ArtexOrchestrator
 
     private function finishCancelled(ArtexMission $mission): ArtexMission
     {
-        $mission->update(['finished_at' => now()]);
+        ArtexMission::query()
+            ->whereKey($mission->id)
+            ->update([
+                'status' => ArtexMission::CANCELLED,
+                'finished_at' => $mission->fresh()?->finished_at ?? now(),
+            ]);
         $this->syncScan($mission, Scan::CANCELLED, (int) $mission->progress, markFinished: true);
 
         return $mission->fresh();

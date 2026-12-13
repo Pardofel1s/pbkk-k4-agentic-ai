@@ -138,7 +138,17 @@ class StartArtexMission
         }
 
         try {
-            $mission->update(['status' => ArtexMission::RUNNING]);
+            $updated = ArtexMission::query()
+                ->whereKey($mission->id)
+                ->where('status', ArtexMission::AWAITING_APPROVAL)
+                ->update(['status' => ArtexMission::RUNNING]);
+
+            if ($updated === 0) {
+                throw ValidationException::withMessages([
+                    'mission' => 'Misi ini sudah tidak menunggu persetujuan.',
+                ]);
+            }
+
             RunArtexMission::dispatch($mission->id, $user->id, true, $lock->owner());
         } catch (Throwable $e) {
             $lock->release();

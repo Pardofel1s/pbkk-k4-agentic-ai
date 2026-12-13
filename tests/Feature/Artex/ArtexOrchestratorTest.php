@@ -505,3 +505,113 @@ it('stops planning further cycles when token_budget is reached', function () {
         ->and($mission->tokens_used)->toBeGreaterThanOrEqual(1200)
         ->and($mission->summary)->toContain('Catatan Anggaran Token');
 });
+
+it('does not run tools or overwrite cancellation when user cancels while AI is planning', function () {
+    $client = artexClient();
+    $target = artexVerifiedTarget($client);
+
+    Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        if (str_contains($request->url(), '/chat/completions')) {
+            // Simulate user pressing "Batalkan" while the planner LLM call is in flight.
+            $inFlight = ArtexMission::query()->latest('id')->first();
+            $inFlight?->update(['status' => ArtexMission::CANCELLED, 'finished_at' => now()]);
+            $inFlight?->scan?->update(['status' => Scan::CANCELLED, 'finished_at' => now()]);
+
+            return Http::response([
+                'choices' => [[
+                    'message' => [
+                        'role' => 'assistant',
+                        'content' => json_encode([
+                            'done' => false,
+                            'reasoning' => 'Plan security header check.',
+                            'intents' => [
+                                [
+                                    'title' => 'Audit header keamanan',
+                                    'pillar' => 'Config',
+                                    'tool_name' => 'check_security_headers',
+                                    'target_url' => 'http://localhost:8000',
+                                    'arguments' => ['url' => 'http://localhost:8000'],
+                                    'priority' => 90,
+                                ],
+                            ],
+                        ]),
+                    ],
+                ]],
+            ]);
+        }
+
+        return Http::response('should not reach target', 200);
+    });
+
+    $mission = app(StartArtexMission::class)->handle(
+        $client,
+        $target,
+        'Batalkan misi saat AI masih menyusun rencana.',
+        maxCycles: 1,
+        requireApproval: false,
+        syncToFindings: true,
+    );
+
+    $mission->refresh()->load('scan', 'intents');
+
+    expect($mission->status)->toBe(ArtexMission::CANCELLED)
+        ->and($mission->scan->status)->toBe(Scan::CANCELLED)
+        ->and($mission->intents->every(fn (ArtexIntent $intent): bool => $intent->status === ArtexIntent::SKIPPED))->toBeTrue();
+
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'localhost:8000'));
+});
+
+it('keeps cancelled status instead of transitioning to awaiting_approval when cancelled during planning', function () {
+    $client = artexClient();
+    $target = artexVerifiedTarget($client);
+
+    Http::fake([
+        '*/chat/completions' => function () {
+            $inFlight = ArtexMission::query()->latest('id')->first();
+            $inFlight?->update(['status' => ArtexMission::CANCELLED, 'finished_at' => now()]);
+            $inFlight?->scan?->update(['status' => Scan::CANCELLED, 'finished_at' => now()]);
+
+            return Http::response([
+                'choices' => [[
+                    'message' => [
+                        'role' => 'assistant',
+                        'content' => json_encode([
+                            'done' => false,
+                            'reasoning' => 'Plan check for approval.',
+                            'intents' => [
+                                [
+                                    'title' => 'Periksa CORS',
+                                    'pillar' => 'Config',
+                                    'tool_name' => 'check_cors',
+                                    'target_url' => 'http://localhost:8000',
+                                    'arguments' => ['url' => 'http://localhost:8000'],
+                                    'priority' => 85,
+                                ],
+                            ],
+                        ]),
+                    ],
+                ]],
+            ]);
+        },
+    ]);
+
+    $mission = app(StartArtexMission::class)->handle(
+        $client,
+        $target,
+        'Batalkan misi approval saat AI menyusun rencana.',
+        maxCycles: 1,
+        requireApproval: true,
+        syncToFindings: true,
+    );
+
+    $mission->refresh()->load('scan', 'intents');
+
+    expect($mission->status)->toBe(ArtexMission::CANCELLED)
+        ->and($mission->scan->status)->toBe(Scan::CANCELLED)
+        ->and($mission->intents->every(fn (ArtexIntent $intent): bool => $intent->status === ArtexIntent::SKIPPED))->toBeTrue();
+
+    expect(fn () => app(StartArtexMission::class)->approve($client, $mission))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'localhost:8000'));
+});
