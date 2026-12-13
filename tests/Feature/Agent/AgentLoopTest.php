@@ -244,3 +244,56 @@ it('skips tools and stops when the turn runs out of time', function () {
 
     Http::assertSentCount(1);
 });
+
+it('proposes a plan without running any tool until approved when requireApproval is true', function () {
+    Http::fake([
+        'llm.test/*' => Http::response(llmToolCallReply('check_security_headers', ['url' => 'https://example.test'], 'call_plan_1')),
+        'example.test*' => Http::response('should never be requested yet'),
+    ]);
+
+    $reply = $this->loop->run($this->session, $this->context, requireApproval: true);
+
+    $this->session->refresh();
+
+    expect($reply->isi)->toContain('menunggu persetujuan')
+        ->and($reply->isi)->toContain('check_security_headers')
+        ->and($this->session->hasPendingPlan())->toBeTrue()
+        ->and($this->session->pending_plan['steps'][0]['tool_name'])->toBe('check_security_headers')
+        ->and(ToolCallRecord::query()->count())->toBe(0);
+
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'example.test'));
+});
+
+it('blocks session deny_paths during approved plan execution without touching the network', function () {
+    $this->session->update([
+        'target_id' => $this->target->id,
+        'deny_paths' => ['/logout', '/transfer'],
+        'pending_plan' => [
+            'status' => 'approved',
+            'assistant_message' => llmToolCallReply('check_csrf_token', ['url' => 'https://example.test/transfer/confirm'], 'call_deny')['choices'][0]['message'],
+            'steps' => [[
+                'id' => 'call_deny',
+                'tool_name' => 'check_csrf_token',
+                'arguments' => ['url' => 'https://example.test/transfer/confirm'],
+                'url' => 'https://example.test/transfer/confirm',
+                'registered' => true,
+                'denied_by_path' => '/transfer',
+                'approved' => true,
+            ]],
+        ],
+    ]);
+
+    Http::fake([
+        'llm.test/*' => Http::response(llmTextReply('Path /transfer diblokir oleh deny-path.')),
+        'example.test*' => Http::response('should not be called'),
+    ]);
+
+    $reply = $this->loop->runApprovedPlan($this->session, $this->context);
+
+    expect($reply->isi)->toContain('diblokir')
+        ->and($this->session->fresh()->pending_plan)->toBeNull()
+        ->and(sentToolMessage('call_deny')['content'])->toContain('deny-path')
+        ->and(ToolCallRecord::query()->count())->toBe(0);
+
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'example.test'));
+});
