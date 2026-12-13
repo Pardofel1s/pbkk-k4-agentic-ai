@@ -61,18 +61,18 @@ Satu sesi terhubung ke satu target dan bisa berisi beberapa scan, termasuk uji u
 
 ### Tahap 1: dua peran, Client langsung scan
 
-- [x] **1.1 Selesai di branch `feat/be1-client-roles`, menunggu review dan merge.** Role lama dipindahkan ke Client, Client mendapat scan dan agent untuk target miliknya, dan akses lintas akun dibatasi. Di Docker (PHP 8.4): build frontend lulus, 252 tes lulus, `pint --test` lulus (178 file). Upgrade dari database `main` sudah dites di SQLite (lihat Upgrade tugas 1.1). QA sudah memeriksa ulang di Docker: akses antar Client, batas Admin, dan upgrade aman. Belum dicek manual di browser atau aplikasi Windows. (BE-1, menyentuh file FE dan BE-2)
-- [ ] 1.2 Hapus verifikasi target; host di luar whitelist ditolak saat target dibuat dan saat scan. (BE-1, FE)
+- [x] **1.1 Selesai lewat PR #26.** Role lama dipindahkan ke Client, Client mendapat scan dan agent untuk target miliknya, dan akses lintas akun dibatasi. Di Docker (PHP 8.4): build frontend lulus, 252 tes lulus, `pint --test` lulus (178 file). Upgrade dari database `main` sudah dites di SQLite (lihat Upgrade tugas 1.1). QA sudah memeriksa ulang di Docker: akses antar Client, batas Admin, dan upgrade aman. Belum dicek manual di browser atau aplikasi Windows. (BE-1, menyentuh file FE dan BE-2)
+- [ ] 1.2 Hapus verifikasi target; host di luar whitelist ditolak saat target dibuat dan saat scan. (BE-1)
 - [ ] 1.3 Uji ulang hanya menutup temuan kalau tool pemeriksanya berhasil jalan. (BE-2)
-- [ ] 1.4 Sertifikat terbit otomatis untuk Client kalau syaratnya terpenuhi. (BE-1, FE)
+- [ ] 1.4 Sertifikat terbit otomatis untuk Client kalau syaratnya terpenuhi. (BE-1)
 
 Tahap ini selesai kalau Client bisa dari URL sampai sertifikat tanpa Admin, dan tidak bisa membuka data Client lain.
 
 ### Tahap 2: portal Admin
 
-- [ ] 2.1 Pasang Filament 4 di `/admin` dengan login terpisah. Cek build desktop setelahnya. (BE-1, FE)
+- [ ] 2.1 Pasang Filament 4 di `/admin` dengan login terpisah. Cek build desktop setelahnya. (BE-1)
 - [ ] 2.2 Pindahkan katalog tool dan whitelist ke portal Admin. (FE)
-- [ ] 2.3 Analytics: total pengguna, target, scan, temuan terbuka; scan per hari; temuan per tingkat bahaya; pemakaian dan kegagalan tool. Hanya angka gabungan, tanpa isi chat Client. Cabut izin `chat.view-any` dari Admin beserta tes dan `docs/rbac.md`. (BE-1, FE)
+- [ ] 2.3 Analytics: total pengguna, target, scan, temuan terbuka; scan per hari; temuan per tingkat bahaya; pemakaian dan kegagalan tool. Hanya angka gabungan, tanpa isi chat Client. Cabut izin `chat.view-any` dari Admin beserta tes dan `docs/rbac.md`. (BE-1)
 
 ### Tahap 3: satu sesi ala ARTEX
 
@@ -87,6 +87,48 @@ Tahap ini selesai kalau Client bisa dari URL sampai sertifikat tanpa Admin, dan 
 - [ ] 4.2 Tes `.exe` di laptop kedua: login, scan, chat AI. (Semua)
 - [ ] 4.3 Siapkan Ollama sebagai AI cadangan. (BE-2)
 - [ ] 4.4 Screenshot Debugbar tanpa N+1, video demo, dan latihan prompt acak. (Semua)
+
+### Pembagian tugas yang tersisa
+
+Satu tugas punya satu penanggung jawab. Kalau menyentuh file area lain, minta review pemiliknya. Tugas tanpa isi di kolom "Tunggu" bisa dimulai sekarang.
+
+**BE-1, @Pardofel1s**
+
+| Tugas | Tunggu | Selesai kalau |
+|---|---|---|
+| 1.2 Hapus verifikasi target | - | Client membuat target dan langsung bisa scan. Host di luar whitelist ditolak dengan alasan jelas. `/agent` tanpa target menampilkan pesan, bukan 404 |
+| 2.1 Pasang Filament 4 di `/admin` | - | `/admin/login` jalan, Client ditolak di semua halaman Admin, dan sebaliknya |
+| 1.4 Sertifikat otomatis | 1.2, 1.3 | Sertifikat terbit tanpa Admin saat syaratnya terpenuhi |
+| 2.3 Dashboard analytics | 2.1 | Minimal 3 statistik dari data asli, dan Admin tidak bisa membuka chat Client |
+| 3.1 Hubungkan sesi ke target dan scan | 1.2 | Satu sesi punya satu target dan beberapa scan, ERD diperbarui |
+
+**BE-2, @build-zaidana**
+
+| Tugas | Tunggu | Selesai kalau |
+|---|---|---|
+| 1.3 Perbaiki uji ulang | - | Temuan tidak ditutup kalau tool pemeriksanya gagal atau dimatikan, dan ada tesnya |
+| PR #24 disesuaikan | - | Tidak memakai role Analyst, hanya menampilkan target milik sendiri, konflik beres, tombol Batalkan aman. Bagian yang diambil disepakati dulu |
+| 4.3 Ollama sebagai cadangan | - | Chat dan tool tetap jalan saat AI utama mati |
+| 3.2 Rencana AI perlu disetujui Client | 3.1, PR #24 | Tidak ada tool jalan sebelum Client menekan setuju |
+| Tambahan: teks `</think>` di streaming | - | Tidak muncul di `/api/chat-ai/stream` |
+
+**FE, @shzirley**
+
+| Tugas | Tunggu | Selesai kalau |
+|---|---|---|
+| 4.1 Build percobaan `.exe` | - | Aplikasi terbuka di Windows, bisa login dan scan. Masalahnya dicatat di sini |
+| 2.2 Katalog tool dan whitelist di portal Admin | 2.1 | Admin mengatur keduanya di `/admin`, Client hanya bisa melihat katalog |
+| 3.3 Satu layar sesi | 3.1, 3.2 | Riwayat, chat, Progres, Temuan, dan Laporan ada di satu halaman |
+| 3.4 "Scan cepat" | 3.3 | Wizard lama bisa dibuka dari layar sesi |
+
+**Semua**
+
+| Tugas | Tunggu | Selesai kalau |
+|---|---|---|
+| 4.2 Tes `.exe` final di laptop kedua | 4.1 dan tugas lain yang masuk demo | Login, scan, dan chat AI jalan |
+| 4.4 Bahan demo | 4.2 | Screenshot Debugbar tanpa N+1, video demo, dan latihan prompt acak selesai |
+
+Kalau waktu mepet, utamakan Tahap 1, 2, dan 4.
 
 ## 4. Tugas 1.1: role dan kepemilikan data
 
