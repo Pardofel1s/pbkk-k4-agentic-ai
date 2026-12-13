@@ -106,8 +106,8 @@ new class extends Component
             ['route' => 'artex.console', 'icon' => 'graph', 'label' => 'ARTEX Orchestrator', 'visible' => $user->can('viewAny', ArtexMission::class), 'active' => $isArtex],
             ['route' => 'reports.index', 'icon' => 'file', 'label' => 'Laporan', 'visible' => true, 'active' => request()->routeIs('reports.*')],
             ['route' => 'certificates.index', 'icon' => 'award', 'label' => 'Sertifikat', 'visible' => true, 'active' => request()->routeIs('certificates.*')],
-            ['route' => 'scan-profiles.index', 'icon' => 'settings', 'label' => 'Profil scan', 'visible' => $user->can('targets.view-any'), 'active' => request()->routeIs('scan-profiles.*')],
-            ['route' => 'tools.index', 'icon' => 'tool', 'label' => 'Katalog tool', 'visible' => $user->can('targets.view-any'), 'active' => request()->routeIs('tools.*')],
+            ['route' => 'scan-profiles.index', 'icon' => 'settings', 'label' => 'Profil scan', 'visible' => true, 'active' => request()->routeIs('scan-profiles.*')],
+            ['route' => 'tools.index', 'icon' => 'tool', 'label' => 'Katalog tool', 'visible' => true, 'active' => request()->routeIs('tools.*')],
             ['route' => 'vulnerability-types.index', 'icon' => 'code', 'label' => 'Jenis kerentanan', 'visible' => true, 'active' => request()->routeIs('vulnerability-types.*')],
             ['route' => 'users.index', 'icon' => 'users', 'label' => 'Pengguna & akses', 'visible' => true, 'active' => request()->routeIs('users.*')],
         ], fn (array $item): bool => $item['visible']));

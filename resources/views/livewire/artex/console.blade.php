@@ -140,7 +140,7 @@ new #[Layout('layouts.app')] class extends Component
 
         $intent->update([
             'status' => ArtexIntent::SKIPPED,
-            'result_summary' => 'Dilewati oleh analyst saat tinjauan persetujuan.',
+            'result_summary' => 'Dilewati oleh pengguna saat tinjauan persetujuan.',
             'finished_at' => now(),
         ]);
     }
@@ -252,7 +252,7 @@ new #[Layout('layouts.app')] class extends Component
 
     private function scannableTargets()
     {
-        return Target::query()->where('status_verifikasi', Target::VERIFIED)->orderByDesc('id');
+        return auth()->user()->targets()->where('status_verifikasi', Target::VERIFIED)->orderByDesc('id');
     }
 
     private function currentMission(): ?ArtexMission

@@ -4,9 +4,9 @@ use App\Actions\AnalyzeReport;
 use App\Actions\CreateTarget;
 use App\Actions\GenerateReport;
 use App\Actions\IssueCertificate;
-use App\Actions\RegisterAnalyst;
 use App\Actions\StartScan;
 use App\Actions\VerifyTarget;
+use App\Models\AllowedHost;
 use App\Models\Certificate;
 use App\Models\Comment;
 use App\Models\Finding;
@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -40,10 +41,10 @@ new #[Layout('layouts.app')] class extends Component {
     #[Url(as: 'q', except: '')] public string $search = '';
     #[Url(except: '')] public string $filter = '';
     public string $notice = '';
+    public string $newAllowedHost = '';
     public array $targetForm = ['nama' => '', 'base_url' => '', 'lingkungan' => 'staging', 'include' => '', 'exclude' => ''];
     public array $accountForm = ['label_role' => 'nasabah', 'username' => '', 'password' => ''];
     public array $profileForm = ['nama' => '', 'tipe' => 'quick', 'deskripsi' => '', 'tools' => []];
-    public array $userForm = ['name' => '', 'email' => '', 'password' => '', 'password_confirmation' => ''];
     public bool $showProfileForm = false;
     #[Locked] public int $step = 1;
     public ?int $targetId = null;
@@ -62,15 +63,14 @@ new #[Layout('layouts.app')] class extends Component {
             'targets' => Gate::authorize('viewAny', Target::class),
             'target-create' => Gate::authorize('create', Target::class),
             'scan-create' => abort_unless(auth()->user()->can('scans.run'), 403),
-            'executions' => abort_unless(auth()->user()->can('targets.view-any'), 403),
             default => null,
         };
 
         if ($area === 'scan-create') {
             $this->targetId = $this->scannableTargets()->whereKey(request()->integer('target'))->value('id')
                 ?? $this->scannableTargets()->value('id');
-            $this->profileId = ScanProfile::query()->whereKey(request()->integer('profile'))->value('id')
-                ?? ScanProfile::query()->value('id');
+            $this->profileId = $this->visibleProfiles()->whereKey(request()->integer('profile'))->value('id')
+                ?? $this->visibleProfiles()->value('id');
         }
 
         $item = $this->item();
@@ -104,7 +104,7 @@ new #[Layout('layouts.app')] class extends Component {
         $item = match ($this->area) {
             'targets' => Target::query()->with(['targetScopeRules', 'targetTestAccounts', 'user'])->find($this->record),
             'scans', 'executions' => Scan::query()->with(['target', 'scanProfile', 'targetTestAccount', 'retestOf', 'certificate'])->find($this->record),
-            'findings' => Finding::query()->with(['scan.target', 'vulnerabilityType'])->find($this->record),
+            'findings' => Finding::query()->with(['scan.target', 'scan.scanProfile', 'vulnerabilityType'])->find($this->record),
             'reports' => Report::query()->with(['scan.target', 'scan.scanProfile'])->find($this->record),
             default => abort(404),
         };
@@ -145,8 +145,17 @@ new #[Layout('layouts.app')] class extends Component {
                 ->latest('id')->get()],
             'executions' => ['toolCalls' => $item->toolCalls()->with('tool')->oldest('id')->get()],
             'certificates' => $this->certificateData(),
-            'scan-profiles' => ['profiles' => ScanProfile::query()->withCount('scans')->orderBy('nama')->get(), 'toolNames' => array_keys(app(ToolRegistry::class)->all())],
-            'tools' => ['tools' => $this->toolRows()],
+            'scan-profiles' => [
+                'profiles' => $this->visibleProfiles()
+                    ->withCount(['scans' => fn (Builder $query) => $query->whereIn('target_id', $this->visibleTargets()->select('id'))])
+                    ->orderBy('nama')->get(),
+                'toolNames' => array_keys(app(ToolRegistry::class)->all()),
+            ],
+            'tools' => [
+                'tools' => $this->toolRows(),
+                'allowedHosts' => auth()->user()->can('users.manage') ? AllowedHost::query()->orderBy('host')->get() : collect(),
+            ],
+            'settings' => ['activeAllowedHosts' => AllowedHost::query()->where('is_active', true)->orderBy('host')->pluck('host')],
             'vulnerability-types' => ['types' => VulnerabilityType::query()
                 ->withCount(['findings' => fn (Builder $q) => $q->whereIn('scan_id', $this->visibleScans()->select('scans.id'))])
                 ->when($this->search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('nama', 'like', "%{$this->search}%")
@@ -166,7 +175,13 @@ new #[Layout('layouts.app')] class extends Component {
     /** @return Builder<Target> */
     private function scannableTargets(): Builder
     {
-        return $this->visibleTargets()->where('status_verifikasi', Target::VERIFIED)->orderBy('nama');
+        return auth()->user()->targets()->getQuery()->where('status_verifikasi', Target::VERIFIED)->orderBy('nama');
+    }
+
+    /** @return Builder<ScanProfile> */
+    private function visibleProfiles(): Builder
+    {
+        return ScanProfile::query()->visibleTo(auth()->user());
     }
 
     /** @return Builder<Scan> */
@@ -208,7 +223,7 @@ new #[Layout('layouts.app')] class extends Component {
     {
         return [
             'findings' => $scan->findings()->with(['scan.target', 'vulnerabilityType'])->get(),
-            'toolCalls' => auth()->user()->can('targets.view-any') ? $scan->toolCalls()->with('tool')->oldest('id')->get() : collect(),
+            'toolCalls' => $scan->toolCalls()->with('tool')->oldest('id')->get(),
             'reports' => $scan->reports()->latest('versi')->get(),
             'retests' => $scan->retests()->latest('id')->get(),
         ];
@@ -228,9 +243,9 @@ new #[Layout('layouts.app')] class extends Component {
 
         return [
             'targets' => $this->scannableTargets()->get(),
-            'profiles' => ScanProfile::query()->orderBy('nama')->get(),
+            'profiles' => $this->visibleProfiles()->orderBy('nama')->get(),
             'selectedTarget' => $target,
-            'selectedProfile' => $this->profileId ? ScanProfile::query()->find($this->profileId) : null,
+            'selectedProfile' => $this->profileId ? $this->visibleProfiles()->find($this->profileId) : null,
         ];
     }
 
@@ -339,7 +354,7 @@ new #[Layout('layouts.app')] class extends Component {
 
     public function saveProfile(): void
     {
-        abort_unless(auth()->user()->can('scans.run'), 403);
+        Gate::authorize('profiles.create');
         $data = $this->validate([
             'profileForm.nama' => ['required', 'string', 'max:100'],
             'profileForm.tipe' => ['required', Rule::in(['quick', 'full', 'auth'])],
@@ -348,7 +363,7 @@ new #[Layout('layouts.app')] class extends Component {
             'profileForm.tools.*' => [Rule::in(array_keys(app(ToolRegistry::class)->all()))],
         ])['profileForm'];
 
-        ScanProfile::query()->create([
+        auth()->user()->scanProfiles()->create([
             'nama' => $data['nama'],
             'tipe' => $data['tipe'],
             'deskripsi' => $data['deskripsi'],
@@ -375,8 +390,10 @@ new #[Layout('layouts.app')] class extends Component {
     {
         $this->validate([
             'targetId' => ['required', Rule::in($this->scannableTargets()->pluck('id')->all())],
-            'profileId' => ['required', Rule::exists(ScanProfile::class, 'id')],
+            'profileId' => ['required', 'integer'],
         ], ['targetId.in' => 'Pilih target yang sudah terverifikasi.']);
+
+        abort_unless($this->visibleProfiles()->whereKey($this->profileId)->exists(), 403);
     }
 
     public function startScan(StartScan $start): void
@@ -405,6 +422,7 @@ new #[Layout('layouts.app')] class extends Component {
     {
         $scan = $this->item();
         abort_unless(in_array($scan->status, [Scan::COMPLETED, Scan::FAILED, Scan::CANCELLED], true), 422);
+        $this->ensureProfileReusable($scan);
 
         $new = $start->handle(auth()->user(), $scan->target, $scan->scan_profile_id, $scan->target_test_account_id,
             $scan->status === Scan::COMPLETED ? $scan : $scan->retestOf);
@@ -446,8 +464,22 @@ new #[Layout('layouts.app')] class extends Component {
     {
         $finding = $this->item();
         $scan = $finding->scan;
+        $this->ensureProfileReusable($scan);
         $new = $start->handle(auth()->user(), $scan->target, $scan->scan_profile_id, $scan->target_test_account_id, $scan);
         $this->redirectRoute('scans.show', ['record' => $new->id], navigate: true);
+    }
+
+    /**
+     * A scan may use a profile its owner can no longer pick (made before profiles
+     * had owners): say so instead of letting StartScan answer 403.
+     */
+    private function ensureProfileReusable(Scan $scan): void
+    {
+        Gate::authorize('create', [Scan::class, $scan->target]);
+
+        if (! $scan->scanProfile->isVisibleTo(auth()->user())) {
+            throw ValidationException::withMessages(['scan' => ScanProfile::NOT_REUSABLE]);
+        }
     }
 
     public function addComment(): void
@@ -485,11 +517,34 @@ new #[Layout('layouts.app')] class extends Component {
         $this->notice = "Tool {$tool->nama} ".($tool->status ? 'diaktifkan.' : 'dinonaktifkan; agent dan scan tidak akan menjalankannya.');
     }
 
-    public function registerAnalyst(RegisterAnalyst $register): void
+    public function addAllowedHost(): void
     {
-        $user = $register->handle(auth()->user(), $this->userForm);
-        $this->userForm = ['name' => '', 'email' => '', 'password' => '', 'password_confirmation' => ''];
-        $this->notice = "Analyst {$user->email} didaftarkan.";
+        Gate::authorize('users.manage');
+        $this->newAllowedHost = AllowedHost::normalize($this->newAllowedHost);
+
+        if (! AllowedHost::isValidHost($this->newAllowedHost)) {
+            throw ValidationException::withMessages([
+                'newAllowedHost' => 'Masukkan nama host atau alamat IP tanpa skema, path, port, atau wildcard.',
+            ]);
+        }
+
+        $allowedHost = AllowedHost::query()->firstOrCreate(['host' => $this->newAllowedHost], ['is_active' => true]);
+
+        if (! $allowedHost->wasRecentlyCreated) {
+            throw ValidationException::withMessages(['newAllowedHost' => 'Host ini sudah terdaftar.']);
+        }
+
+        $this->reset('newAllowedHost');
+        $this->resetValidation('newAllowedHost');
+        $this->notice = "Host {$allowedHost->host} ditambahkan.";
+    }
+
+    public function setAllowedHostStatus(int $id, bool $active): void
+    {
+        Gate::authorize('users.manage');
+        $allowedHost = AllowedHost::query()->findOrFail($id);
+        $allowedHost->update(['is_active' => $active]);
+        $this->notice = "Host {$allowedHost->host} ".($active ? 'diaktifkan.' : 'dinonaktifkan.');
     }
 
     public function deleteUser(int $id): void

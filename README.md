@@ -1,5 +1,7 @@
 # Jejaksa — PBKK Kelompok 4
 
+[Handoff proyek dan panduan tim](docs/handoff.md)
+
 Final project PBKK (Pemrograman Berbasis Kerangka Kerja) TC ITS. Aplikasi asisten AI yang bisa memanggil *tools* secara otonom, dikemas sebagai aplikasi desktop dengan NativePHP.
 
 Produk: **Jejaksa — Setiap celah, jelas jejaknya.** Fokus pengujian keamanan web/DAST, dengan identitas Midnight–Teal dan logo J Trace.
@@ -14,16 +16,15 @@ Semua halaman workspace sudah memakai **data dan aksi nyata** (database + policy
 | Ringkasan | Statistik target, scan aktif, temuan terbuka, laporan; admin melihat target yang menunggu verifikasi. |
 | Target | Client mendaftarkan target (status `pending`) beserta aturan scope domain *include/exclude* dan akun uji (password terenkripsi). Admin memverifikasi/menolak; target `verified` dikunci untuk client. |
 | Pemindaian | Wizard 4 langkah → `StartScan` → job `RunScan` di queue menjalankan tool sesuai profil scan ke target sungguhan. Progres diperbarui otomatis, bisa dibatalkan, di-re-test, dan dilihat jejak tool-nya (argumen + output). |
-| Temuan | Dibuat otomatis dari output tool (CWE + kategori OWASP). Analyst mengubah status `open`/`confirmed`/`false_positive`; status `fixed` hanya diberikan re-test yang tidak lagi menemukan celah. Diskusi lewat komentar. |
+| Temuan | Dibuat otomatis dari output tool (CWE + kategori OWASP). Pemilik meninjau status `open`/`confirmed`/`false_positive`; status `fixed` hanya diberikan re-test yang tidak lagi menemukan celah. Diskusi lewat komentar. |
 | Laporan | Setiap versi disimpan sebagai snapshot HTML (bisa diunduh/dicetak ke PDF). Tombol **Analisis AI** meminta LLM merangkum prioritas perbaikan dan menyimpannya sebagai komentar laporan. |
 | Sertifikat | Admin menerbitkan "Sertifikat Lulus Uji Penetrasi" untuk re-test selesai tanpa temuan `open`/`confirmed`. |
 | Asisten AI (`/agent`) | Agent tool-calling live; `/chat` lama dialihkan ke sini. |
-| ARTEX Orchestrator (`/artex`) | Orkestrator DAST multi-siklus (Planner → Worker, Asset & Exploration Graph, persetujuan manusia opsional, anggaran token, deny-path, sinkronisasi otomatis ke `scans` & `findings`). |
-| Profil scan, katalog tool, jenis kerentanan, pengguna, pengaturan | Analyst membuat profil scan; admin mengaktifkan/menonaktifkan tool dan mendaftarkan analyst; pengaturan menampilkan status layanan dari konfigurasi server (tanpa menampilkan key). |
+| Profil scan, katalog tool, jenis kerentanan, pengguna, pengaturan | Client membuat profil pribadi; Admin mengelola tool dan daftar izin host; pengaturan menampilkan status layanan dari konfigurasi server (tanpa menampilkan key). |
 
-Menu menyesuaikan permission role (client tidak melihat scan wizard, agent, profil, dan tool). Akses ke data orang lain menghasilkan 403/404.
+Menu menyesuaikan izin. Client bisa membuka katalog tool, profil, dan hasil pengujian miliknya. Akses lintas akun menghasilkan 403/404.
 
-Titik implementasi: `resources/views/livewire/pages/workspace.blade.php` (komponen Volt), `resources/views/jejaksa/`, `app/Actions/` (`StartScan`, `GenerateReport`, `AnalyzeReport`, `CreateTarget`, `VerifyTarget`, `IssueCertificate`, `RegisterAnalyst`), `app/Jobs/RunScan.php`, `app/Services/Scan/FindingRules.php`. Test: `tests/Feature/JejaksaWorkspaceTest.php`, `tests/Feature/Scans/ScanEngineTest.php`.
+Titik implementasi: `resources/views/livewire/pages/workspace.blade.php` (komponen Volt), `resources/views/jejaksa/`, `app/Actions/` (`StartScan`, `GenerateReport`, `AnalyzeReport`, `CreateTarget`, `VerifyTarget`, `IssueCertificate`), `app/Jobs/RunScan.php`, `app/Services/Scan/FindingRules.php`. Test: `tests/Feature/JejaksaWorkspaceTest.php`, `tests/Feature/Scans/ScanEngineTest.php`.
 
 Tipografi Plus Jakarta Sans variable disertakan lokal melalui Vite; lisensi ada di `public/fonts/plus-jakarta-sans/OFL.txt`. Window NativePHP dikonfigurasi menjadi **Jejaksa**, 1440×900 (minimum 1024×768). Pengujian binary Windows masih diperlukan.
 
@@ -31,7 +32,7 @@ Tipografi Plus Jakarta Sans variable disertakan lokal melalui Vite; lisensi ada 
 
 ```mermaid
 flowchart TD
-    Wizard["Wizard scan (analyst)"] --> Start["StartScan: policy + target verified"]
+    Wizard["Wizard scan (pemilik dengan izin)"] --> Start["StartScan: policy + target verified"]
     Start --> Job["Job RunScan (queue)"]
     Job --> Exec["ToolExecutor: tool di profil scan"]
     Exec --> Scope["TargetScope: host, port, include/exclude"]
@@ -53,7 +54,7 @@ Setiap tool dipetakan ke satu atau lebih kasus uji **OWASP Web Security Testing 
 | `check_cors` | WSTG-CLNT-07 | `Access-Control-Allow-Origin` memantulkan origin asing atau `null`, dengan/tanpa `Allow-Credentials` (CWE-942) |
 | `check_info_disclosure` | WSTG-INFO-02, ERRH-01/02 | Header `Server`/`X-Powered-By`/dll. yang menyebut versi (CWE-200); stack trace, pesan SQL, atau halaman debug di halaman dan path yang tidak ada (CWE-209) |
 | `check_tls` | WSTG-CRYP-01 | Protokol SSL/TLS 1.0/1.1 (CWE-326), sertifikat kedaluwarsa (CWE-298), self-signed (CWE-295), nama host tidak cocok (CWE-297). Hanya target HTTPS |
-| `scan_open_ports` | WSTG-INFO-02, NIST SP 800-115 §4 | Tidak menghasilkan temuan otomatis (butuh `nmap` di server; dinilai analyst/AI) |
+| `scan_open_ports` | WSTG-INFO-02, NIST SP 800-115 §4 | Tidak menghasilkan temuan otomatis (butuh `nmap` di server; ditinjau pemilik/AI) |
 
 Seeder membuat empat profil scan: **Baseline Web** (header + cookie), **Web Lengkap** (semua tool web), **Konfigurasi Server** (file sensitif, CORS, kebocoran info, TLS), dan **Port Discovery** (nmap). Contoh hasil nyata (24 Nov 2026): `check_info_disclosure` ke `http://localhost:8000` menemukan `X-Powered-By: PHP/8.4.14`; SchemaCrypt dan Cloudflare Tunnel App lolos keempat tool baru (TLS 1.3, sertifikat valid, tidak ada file atau CORS yang terbuka).
 
@@ -164,11 +165,15 @@ Catatan gateway: endpoint `senopati.its.ac.id` sempat down (HTTP 504). Gateway S
 Variabel lain yang relevan:
 
 ```dotenv
-# Host yang boleh disentuh tool (scan & agent). Host di luar daftar selalu ditolak TargetScope.
-LLM_TOOL_ALLOWED_HOSTS=localhost,127.0.0.1,sch-schemacrypt.vercel.app,female-dat-economy-characteristics.trycloudflare.com
+# Host awal yang ditambahkan seeder jika belum terdaftar (opsional).
+LLM_TOOL_ALLOWED_HOSTS=localhost,127.0.0.1
 # Matikan Debugbar saat demo: bar-nya menutupi tombol di bagian bawah layar.
 DEBUGBAR_ENABLED=false
 ```
+
+Admin mengelola izin host di **Katalog tool → Whitelist host**. Masukkan nama host atau alamat IP saja. Setiap subdomain didaftarkan sendiri. Nonaktifkan entri untuk mencabut izin. Daftar aktif tersedia di **Pengaturan**.
+
+Untuk instalasi web yang sudah ada, jalankan `php artisan migrate` lalu `php artisan db:seed --class=RolesAndAdminSeeder` agar daftar dari `LLM_TOOL_ALLOWED_HOSTS` diimpor. NativePHP menjalankan seeder tersebut saat dibuka. Seeder hanya menambahkan host yang belum terdaftar dan mempertahankan status setiap entri. Untuk merilis pembaruan desktop pada instalasi lama, naikkan `NATIVEPHP_APP_VERSION` agar migrasi SQLite dijalankan.
 
 Beberapa model qwen3 di gateway kadang menyelipkan "proses berpikir" di dalam `content` yang diakhiri `</think>`. `ChatResponse::fromArray()` membuang semua teks sampai `</think>` terakhir, jadi jawaban yang disimpan dan ditampilkan bersih. Batasan: potongan live di `/api/chat-ai/stream` belum difilter.
 
@@ -194,9 +199,9 @@ Prinsipnya: LLM boleh salah *bicara*, tetapi tidak boleh salah *berbuat*. Batas 
 
 | Lapisan | Dibatasi | Di mana |
 |---|---|---|
-| Siapa | Hanya analyst (`chat.use`, `scans.run`) pada target `verified`; dicek ulang di job | `StartAgentTurn`, `StartScan`, `ScanPolicy`, `RunAgentTurn`, `RunScan` |
+| Siapa | Pemilik target `verified` dengan izin `scans.run`; agent memerlukan `chat.use` dan sesi milik sendiri. Dicek ulang di job. | `StartAgentTurn`, `StartScan`, `ScanPolicy`, `RunAgentTurn`, `RunScan` |
 | Alat apa | Hanya tool terdaftar dan aktif di katalog | `config/llm.php` (`tools`), `ToolExecutor` |
-| Ke mana | Skema http/https, port sama dengan target, host di `LLM_TOOL_ALLOWED_HOSTS`, host target atau aturan *include*; *exclude* selalu menang; redirect juga dicek | `TargetScope` |
+| Ke mana | Skema http/https, port sama dengan target, host cocok persis dengan entri aktif di `allowed_hosts`, host target atau aturan *include*. Aturan *exclude* selalu menang dan redirect juga dicek. Daftar kosong menolak semua host. | `TargetScope` |
 | Berapa banyak | Maks. 5 langkah dan 420 detik per giliran agent, 120 detik per tool, satu giliran per sesi, prompt maks. 4000/1000 karakter | `config/llm.php`, `AgentLoop`, `StartAgentTurn`, `ChatAiRequest` |
 | Jejak | Setiap pemanggilan tool tercatat di `tool_calls` | `ToolExecutor` |
 | Topik (OOT) | System prompt DAST — hanya lapisan lunak, bisa dijebol jailbreak (lihat tabel model) | `config/llm.php` (`system_prompt`), `AgentLoop::systemPrompt()` |
@@ -234,7 +239,7 @@ php artisan test --compact tests/Feature/Api --stop-on-failure
 
 Cakupan meliputi pemilihan provider, fallback, autentikasi key provider, system prompt, streaming, penggunaan token, login/logout Sanctum, HTTP 401/422/502, format resource, serta penyimpanan log. `Http::fake()` digunakan untuk request LLM; hasil ini tidak membuktikan koneksi ke provider asli.
 
-Pengujian seluruh suite lokal terbaru berhasil: **225 passed, 916 assertions** (termasuk workspace, mesin scan, agent, RBAC, API, dan tool). CI GitHub Actions menjalankan suite yang sama.
+Pengujian seluruh suite lokal terbaru berhasil: **252 passed, 1013 assertions** (termasuk workspace, mesin scan, agent, RBAC, API, dan tool). CI GitHub Actions menjalankan suite yang sama.
 
 ```bash
 npm ci
@@ -255,7 +260,7 @@ Kami berperan sebagai vendor DAST pihak ketiga untuk portal web fintech hipoteti
 
 Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah re-test lulus (`certificates`) — lihat [ERD](#erd).
 
-> **Batasan etis:** tool hanya boleh diarahkan ke target yang kita miliki atau punya izin tertulis (allowlist `LLM_TOOL_ALLOWED_HOSTS` + `target_scope_rules`). Untuk demo pakai aplikasi target dummy di lingkungan lokal, bukan sistem orang lain.
+> **Batasan etis:** tool hanya boleh diarahkan ke target yang kita miliki atau punya izin tertulis, sesuai entri aktif di `allowed_hosts` dan aturan `target_scope_rules`. Untuk demo pakai aplikasi target dummy di lingkungan lokal.
 
 ## Stack
 
@@ -301,8 +306,7 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
    | Akun | Email | Password | Untuk |
    |---|---|---|---|
    | Admin | `ADMIN_EMAIL` (default `admin@example.com`) | `ADMIN_PASSWORD` di `.env` | Verifikasi target, sertifikat, pengguna, tool |
-   | Analyst | `analyst@example.com` | `password` | Scan, agent AI, review temuan, laporan |
-   | Client | `client@example.com` | `password` | Pemilik target; baca hasil dan berkomentar |
+   | Client | `client@example.com` | `password` | Target, scan, agent AI, profil, review temuan, laporan, komentar (hanya data miliknya) |
 
 4. Untuk integrasi LLM, isi `LLM_API_KEY` di `.env` — **tanya langsung ke Kamal ([@Pardofel1s](https://github.com/Pardofel1s))** lewat chat pribadi. Jangan di-commit dan jangan ditempel di grup/issue/PR. Pengaturan Ollama lokal memakai variabel `OLLAMA_*`. Untuk Senopati langsung, atur `OLLAMA_ENABLED=false`. Tanpa key, workspace dan scan tetap jalan; yang butuh key hanya `/agent`, `/api/chat-ai`, dan Analisis AI.
 5. Jalankan:
@@ -316,13 +320,13 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
 
 **Scan dan agent berjalan di queue.** Kalau tidak memakai `composer run dev`, jalankan dua terminal: `php artisan serve` dan `php artisan queue:work`. Tanpa worker, scan tertahan di status *Antrean* dan agent tidak pernah menjawab.
 
-Alur demo singkat: login analyst → **Pemindaian baru** → pilih `Jejaksa Local` + profil *Web Lengkap* → lihat temuan → **Buat laporan** → **Analisis AI**; lalu buka `/agent` dan minta "Periksa header keamanan HTTP dan flag cookie pada target ini". Login sebagai client untuk menunjukkan akses baca + komentar.
+Alur demo singkat: login client → **Pemindaian baru** → pilih `Jejaksa Local` + profil *Web Lengkap* → lihat temuan → **Buat laporan** → **Analisis AI**; lalu buka `/agent` dan minta "Periksa header keamanan HTTP dan flag cookie pada target ini". Target baru milik client harus diverifikasi Admin dulu, dan host-nya harus aktif di whitelist (Katalog tool).
 
 Jika muncul `Vite manifest not found`, jalankan `npm ci` lalu `npm run build` dari folder yang berisi `artisan` dan `package.json`. Kode FE berada di `resources/`; hasil build dibuat di `public/build/`.
 
 Untuk pengujian backend pada mesin yang gagal mengunduh runtime NativePHP, manifest salinan `composer.api-test.json` dapat dipakai sementara untuk memasang dependency tanpa `nativephp/desktop`. Manifest utama tetap mempertahankan NativePHP. Mode pengujian tersebut tidak memvalidasi desktop. Simpan manifest sementara, installer perbaikan, payload `_api-repair`, dan `backup-api-*` di luar commit.
 
-Mencoba API chat (login, token, `POST /api/chat-ai`): lihat [`docs/api-chat-ai.md`](docs/api-chat-ai.md). Setelah `php artisan db:seed`, akun dev `analyst@example.com` / `password` bisa dipakai untuk login lewat `POST /api/login`.
+Mencoba API chat (login, token, `POST /api/chat-ai`): lihat [`docs/api-chat-ai.md`](docs/api-chat-ai.md). Setelah `php artisan db:seed`, akun dev `client@example.com` / `password` bisa dipakai untuk login lewat `POST /api/login`.
 
 > Path folder yang mengandung apostrof (mis. `Adinata's`) **dan** folder berawalan angka (mis. `5th Semester`) bikin Pest error `InvalidTestClassName`. Clone ke path biasa saja.
 
@@ -350,21 +354,21 @@ DB_DATABASE=jejaksa_w12
 DB_USERNAME=jejaksa
 DB_PASSWORD=
 JEJAKSA_DEMO=true
-DEMO_ANALYST_PASSWORD=
+DEMO_CLIENT_PASSWORD=
 ADMIN_PASSWORD=
 OLLAMA_ENABLED=false
 LLM_MODEL=qwen3.5:35b
 LLM_API_KEY=
 ```
 
-Isi password database, admin dan analyst, serta key dan URL Senopati milik tim. Lalu jalankan:
+Isi password database, Admin dan Client demo, serta key dan URL Senopati milik tim. Lalu jalankan:
 
 ```bash
 php artisan config:clear
 php artisan migrate --seed --seeder=PresentationDemoSeeder
 ```
 
-Jalankan server web, Vite, dan queue worker sesuai panduan setup. Login sebagai `analyst-demo@example.test` dengan `DEMO_ANALYST_PASSWORD`, baik lewat Breeze untuk W12 maupun lewat `POST /api/login` untuk W11. Seeder boleh dijalankan ulang dan tidak menggandakan data contoh. Sesi **Contoh W12 (data seed)** berisi percakapan contoh untuk memperagakan riwayat.
+Jalankan server web, Vite, dan queue worker sesuai panduan setup. Login sebagai `client-demo@example.test` dengan `DEMO_CLIENT_PASSWORD`, baik lewat Breeze untuk W12 maupun lewat `POST /api/login` untuk W11. Seeder boleh dijalankan ulang dan tidak menggandakan data contoh. Sesi **Contoh W12 (data seed)** berisi percakapan contoh untuk memperagakan riwayat.
 
 Di `/agent`, pilih model lalu klik **Sesi baru**. Pilihannya Qwen 3.5 35B (default), Qwen 3.5 9B, dan Qwen 3 14B. Pilihan tersimpan per sesi. Gunakan sesi baru untuk memperagakan balasan Senopati langsung, lalu pindah dan buka kembali sesi untuk menunjukkan riwayat MySQL. Mode presentasi tersedia di lingkungan lokal dan menjalankan chat tanpa tool pemindaian. Setup desktop tetap memakai SQLite secara bawaan.
 
@@ -404,32 +408,6 @@ Kontrak yang sudah disediakan:
 - `config/llm.php` — `base_url`, `model`, `api_key`, `timeout`, dan daftar `tools`.
 - `App\Tools\Tool` — interface setiap tool: `name()`, `description()`, `parameters()` (JSON Schema), `handle()`.
 - `App\Tools\ToolRegistry` — singleton dari `config('llm.tools')`; `schemas()` menghasilkan field `tools` untuk request LLM, `get($name)` menolak tool yang tidak terdaftar.
-
-### Orkestrasi Multi-Agent ARTEX (`/artex`)
-
-Selain chat agent tunggal di `/agent`, Jejaksa mengadaptasi pola arsitektur **ARTEX** (Planner–Worker + Dual-Graph + Human-in-the-Loop Approval + Prompt-Injection Guard) secara native di Laravel tanpa keluar dari stack proyek maupun memasang tool ofensif pihak ketiga:
-
-```mermaid
-flowchart TD
-    UI["Console Livewire (/artex)"] --> Start["StartArtexMission (RBAC + lock per target)"]
-    Start --> Job["Job RunArtexMission (Queue)"]
-    Job --> Orch["ArtexOrchestrator (multi-siklus + anggaran waktu)"]
-    Orch --> Planner["ArtexPlanner (LlmClient → JSON intents)"]
-    Planner -->|"Opsional jeda"| Approve["Persetujuan Manusia (awaiting_approval)"]
-    Planner --> Worker["ArtexWorker"]
-    Approve --> Worker
-    Worker --> Exec["ToolExecutor + TargetScope (9 tool OWASP WSTG)"]
-    Exec --> Rules["FindingRules + PromptInjectionGuard"]
-    Rules --> Graph["DualGraphBuilder: Asset Graph & Exploration Graph"]
-    Graph -->|"Konteks siklus berikut"| Planner
-    Graph --> Summary["Ringkasan Eksekutif Markdown"]
-```
-
-- **Model & skema:** `ArtexMission`, `ArtexIntent`, `ArtexGraphNode`, `ArtexGraphEdge` (`create_artex_tables`, `add_artex_guardrails_and_telemetry`), dilindungi `ArtexMissionPolicy` (`chat.use` + `scans.run` + target `verified`, admin audit read-only via `chat.view-any`).
-- **Sinkronisasi Scan & Findings:** saat opsi aktif, misi otomatis membuat `Scan` pendamping (`scans.status` & `scans.progress` ikut diperbarui per langkah), menautkan `tool_calls.scan_id`, dan menulis temuan `FindingRules` langsung ke tabel `findings` tanpa duplikasi agar bisa ditinjau di `/findings`, dibuatkan laporan di `/reports`, dan di-retest.
-- **Guardrail ARTEX:** aturan *deny-path* per misi (bawaan `/logout`, `/delete`, `/transfer`) yang diblokir di `ArtexWorker` sebelum request keluar, **anggaran token** (`token_budget` / `tokens_used`) yang menghentikan siklus baru saat kuota tercapai, **persetujuan manusia** opsional (`awaiting_approval`), dan `PromptInjectionGuard`.
-- **Service:** `app/Services/Artex/` (`ArtexOrchestrator`, `ArtexPlanner`, `ArtexWorker`, `DualGraphBuilder`, `PromptInjectionGuard`), `app/Actions/StartArtexMission.php`, `app/Jobs/RunArtexMission.php`.
-- **UI & uji:** `resources/views/livewire/artex/console.blade.php` (`/artex`, lengkap dengan Dual-Graph, meteran token, tautan Scan, dan Traffic & Evidence Log), `tests/Feature/Artex/ArtexOrchestratorTest.php`.
 
 ## Tugas Week 9 (kumpul link repo di LMS H-1 Pertemuan 10)
 
@@ -501,11 +479,11 @@ Rubrik UAS: demo **wajib** dari binary NativePHP (bukan browser), prompt → fun
 
 ## Pertanyaan terbuka
 
-- ~~Aplikasi target dummy untuk demo~~ — terjawab: seeder menyediakan target milik tim (`Jejaksa Local` di `http://localhost:8000`, `SchemaCrypt` di Vercel, dan aplikasi lewat Cloudflare Tunnel). URL trycloudflare berubah setiap tunnel di-restart; perbarui seeder dan `LLM_TOOL_ALLOWED_HOSTS` bila berubah.
+- ~~Aplikasi target dummy untuk demo~~ — terjawab: seeder menyediakan target milik tim (`Jejaksa Local` di `http://localhost:8000`, `SchemaCrypt` di Vercel, dan aplikasi lewat Cloudflare Tunnel). Jika hostname tunnel berubah, perbarui target dan daftar izin host di Katalog tool.
 
 ## RBAC
 
-Role `admin` (seed saja), `analyst` (didaftarkan admin), `client` (register publik). Alur: client daftar target → admin verifikasi → analyst scan. Kode mengecek **permission**, kepemilikan dicek **Policy**. Detail lengkap, matriks permission, dan pembagian tugas: [`docs/rbac.md`](docs/rbac.md).
+Role `admin` (seeder) dan `client` (daftar publik). Client mendaftarkan target, lalu Admin memverifikasi. Client mengakses hasil miliknya. Kode mengecek **permission**, kepemilikan dicek **Policy**. Detail lengkap, matriks permission, dan pembagian tugas: [`docs/rbac.md`](docs/rbac.md).
 
 ## AI coding assistant
 
@@ -535,6 +513,7 @@ erDiagram
     targets ||--o{ target_test_accounts : has
     targets ||--o{ scans : has
     target_test_accounts |o--o{ scans : "logs in as"
+    users |o--o{ scan_profiles : owns
     scan_profiles ||--o{ scans : configures
     scans |o--o{ scans : "retest of"
     scans ||--o{ findings : finds
@@ -547,6 +526,13 @@ erDiagram
     targets |o--o{ tool_calls : loggable
     findings |o--o{ tool_calls : loggable
 
+    allowed_hosts {
+        bigint id PK
+        string host UK
+        boolean is_active
+        timestamp created_at
+        timestamp updated_at
+    }
     users {
         bigint id PK
         string name
@@ -617,6 +603,8 @@ erDiagram
     }
     scan_profiles {
         bigint id PK
+        bigint user_id FK "nullable; pemilik profil"
+        boolean is_builtin
         string nama
         string tipe
         longtext deskripsi "nullable"
@@ -679,5 +667,5 @@ erDiagram
 Semua tabel juga punya `created_at`/`updated_at`.
 
 - **Polymorphic (A+):** `tool_calls.loggable` = subjek yang dikenai tool, saat ini `Target` atau `Finding` (`morphMany('loggable')`). `comments.commentable` = `Finding` atau `Report`; karena tidak bisa diberi FK, komentar yatim dibersihkan `Comment::pruneOrphans()` setiap kali user/target/scan/finding/report dihapus.
-- **onDelete:** relasi kepemilikan `cascade` (user → chat/target → scan → finding/report/certificate, message → tool call). Tabel lookup (`tools`, `scan_profiles`, `vulnerability_types`) `restrict`. `scan_id`, `target_test_account_id`, `retest_of_id` → `set null`.
-- **Bebas N+1:** `ChatSessionController@show` memuat `chatMessages.toolCalls.tool` + `chatMessages.toolCalls.loggable` sekaligus; `Model::preventLazyLoading()` aktif di luar production, dan `tests/Feature/Database/SchemaTest.php` memastikan jumlah query konstan. Screenshot Debugbar: `php artisan migrate:fresh --seed`, login `analyst@example.com` / `password`, buka `/chat-sessions/1`.
+- **onDelete:** relasi kepemilikan `cascade` (user → chat/target → scan → finding/report/certificate, message → tool call). Tabel lookup (`tools`, `scan_profiles`, `vulnerability_types`) `restrict`. `scan_id`, `target_test_account_id`, `retest_of_id` dan `scan_profiles.user_id` → `set null`.
+- **Bebas N+1:** `ChatSessionController@show` memuat `chatMessages.toolCalls.tool` + `chatMessages.toolCalls.loggable` sekaligus; `Model::preventLazyLoading()` aktif di luar production, dan `tests/Feature/Database/SchemaTest.php` memastikan jumlah query konstan. Screenshot Debugbar: `php artisan migrate:fresh --seed`, login `client@example.com` / `password`, buka `/chat-sessions/{id}` untuk sesi milik akun itu (misalnya dari seeder presentasi).

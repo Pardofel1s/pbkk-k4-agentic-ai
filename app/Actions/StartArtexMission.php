@@ -163,11 +163,12 @@ class StartArtexMission
     private function createBackingScan(Target $target): Scan
     {
         $profile = ScanProfile::query()->firstOrCreate(
-            ['nama' => 'ARTEX Multi-Agent'],
+            ['nama' => 'ARTEX Multi-Agent', 'is_builtin' => true],
             [
                 'tipe' => 'full',
                 'deskripsi' => 'Profil otomatis untuk misi orkestrasi Planner-Worker ARTEX.',
                 'pengaturan' => ['tools' => array_keys($this->tools->all())],
+                'is_builtin' => true,
             ],
         );
 

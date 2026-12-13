@@ -9,5 +9,5 @@ return [
         'qwen3.5:9b' => 'Qwen 3.5 · 9B',
         'qwen3:14b' => 'Qwen 3 · 14B',
     ],
-    'analyst_password' => env('DEMO_ANALYST_PASSWORD'),
+    'client_password' => env('DEMO_CLIENT_PASSWORD') ?: env('DEMO_ANALYST_PASSWORD'),
 ];

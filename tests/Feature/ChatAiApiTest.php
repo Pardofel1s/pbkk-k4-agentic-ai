@@ -17,7 +17,7 @@ it('rejects an absent or invalid bearer token', function (string $token): void {
 
 it('validates the prompt before calling the provider', function (mixed $prompt): void {
     Http::fake();
-    $token = User::factory()->create()->createToken('test')->plainTextToken;
+    $token = User::factory()->create()->assignRole('client')->createToken('test')->plainTextToken;
     $this->withToken($token)->postJson('/api/chat-ai', ['prompt' => $prompt])
         ->assertUnprocessable()->assertJsonValidationErrors('prompt');
     Http::assertNothingSent();
@@ -29,7 +29,7 @@ it('records one complete turn for the token owner', function (): void {
         'choices' => [['message' => ['content' => 'Batasi akses per pengguna.']]],
         'usage' => ['total_tokens' => 47],
     ])]);
-    $user = User::factory()->create();
+    $user = User::factory()->create()->assignRole('client');
     $prompt = str_repeat('a', 1000);
     $result = $this->withToken($user->createToken('test')->plainTextToken)
         ->postJson('/api/chat-ai', ['prompt' => $prompt])
@@ -45,7 +45,7 @@ it('records one complete turn for the token owner', function (): void {
 
 it('keeps failed provider responses out of chat history', function (): void {
     Http::fake(['llm.test/*' => Http::response([], 500)]);
-    $token = User::factory()->create()->createToken('test')->plainTextToken;
+    $token = User::factory()->create()->assignRole('client')->createToken('test')->plainTextToken;
     $this->withToken($token)->postJson('/api/chat-ai', ['prompt' => 'Halo'])->assertStatus(502);
     $this->assertDatabaseCount('chat_logs', 0);
     $this->assertDatabaseCount('chat_messages', 0);

@@ -15,9 +15,9 @@ class GenerateReport
      * Save a new version of the scan's report as an HTML snapshot (printable to PDF).
      * The file keeps the findings as they were, so later reviews do not change old versions.
      */
-    public function handle(User $analyst, Scan $scan): Report
+    public function handle(User $user, Scan $scan): Report
     {
-        Gate::forUser($analyst)->authorize('update', $scan);
+        Gate::forUser($user)->authorize('create', [Report::class, $scan]);
 
         if ($scan->status !== Scan::COMPLETED) {
             throw ValidationException::withMessages(['report' => 'Laporan hanya bisa dibuat dari scan yang sudah selesai.']);

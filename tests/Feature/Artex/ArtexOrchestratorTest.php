@@ -13,23 +13,25 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Http;
 use Livewire\Volt\Volt;
 
-function artexAnalyst(): User
+function artexClient(): User
 {
-    return User::factory()->create()->assignRole('analyst');
+    return User::factory()->create()->assignRole('client');
 }
 
-function artexVerifiedTarget(): Target
+function artexVerifiedTarget(?User $owner = null, string $nama = 'Fintech Staging'): Target
 {
-    return Target::factory()->create([
-        'nama' => 'Fintech Staging',
-        'base_url' => 'http://localhost:8000',
-        'status_verifikasi' => Target::VERIFIED,
-    ]);
+    return Target::factory()
+        ->for($owner ?? artexClient())
+        ->create([
+            'nama' => $nama,
+            'base_url' => 'http://localhost:8000',
+            'status_verifikasi' => Target::VERIFIED,
+        ]);
 }
 
 it('runs a multi-cycle ARTEX Planner -> Worker -> Dual-Graph -> Summary mission', function () {
-    $analyst = artexAnalyst();
-    $target = artexVerifiedTarget();
+    $client = artexClient();
+    $target = artexVerifiedTarget($client);
 
     Http::fake([
         '*/chat/completions' => Http::sequence()
@@ -82,7 +84,7 @@ it('runs a multi-cycle ARTEX Planner -> Worker -> Dual-Graph -> Summary mission'
     ]);
 
     $mission = app(StartArtexMission::class)->handle(
-        $analyst,
+        $client,
         $target,
         'Petakan permukaan web target dan audit header serta cookie.',
         maxCycles: 2,
@@ -102,8 +104,8 @@ it('runs a multi-cycle ARTEX Planner -> Worker -> Dual-Graph -> Summary mission'
 });
 
 it('supports human-in-the-loop approval before workers execute planned intents', function () {
-    $analyst = artexAnalyst();
-    $target = artexVerifiedTarget();
+    $client = artexClient();
+    $target = artexVerifiedTarget($client);
 
     Http::fake([
         '*/chat/completions' => Http::sequence()
@@ -139,7 +141,7 @@ it('supports human-in-the-loop approval before workers execute planned intents',
         'localhost:8000*' => Http::response('ok', 200, ['X-Frame-Options' => 'DENY']),
     ]);
 
-    $this->actingAs($analyst);
+    $this->actingAs($client);
 
     $component = Volt::test('artex.console')
         ->set('targetId', $target->id)
@@ -165,8 +167,8 @@ it('supports human-in-the-loop approval before workers execute planned intents',
 });
 
 it('rejects unregistered tools and blocks out-of-scope URLs without sending external requests', function () {
-    $analyst = artexAnalyst();
-    $target = artexVerifiedTarget();
+    $client = artexClient();
+    $target = artexVerifiedTarget($client);
 
     Http::fake([
         '*/chat/completions' => Http::sequence()
@@ -202,7 +204,7 @@ it('rejects unregistered tools and blocks out-of-scope URLs without sending exte
     ]);
 
     $mission = app(StartArtexMission::class)->handle(
-        $analyst,
+        $client,
         $target,
         'Verifikasi batas scope dan daftar tool.',
         maxCycles: 1,
@@ -234,49 +236,68 @@ it('detects and wraps indirect prompt-injection payloads returned by a target', 
         ->and($wrapped)->toContain('injection_signals=');
 });
 
-it('enforces RBAC permissions, verified targets, and anti-IDOR isolation on /artex', function () {
-    $verified = artexVerifiedTarget();
-    $pending = Target::factory()->create(['status_verifikasi' => Target::PENDING]);
-    $analystA = artexAnalyst();
-    $analystB = artexAnalyst();
-    $client = User::factory()->create()->assignRole('client');
+it('enforces RBAC permissions, own verified targets, and anti-IDOR isolation on /artex', function () {
+    $clientA = artexClient();
+    $clientB = artexClient();
+    $noRoleUser = User::factory()->create();
     $admin = User::query()->firstWhere('email', config('auth.admin.email'));
+
+    $targetA = artexVerifiedTarget($clientA, 'Target Milik Client A');
+    $targetB = artexVerifiedTarget($clientB, 'Target Milik Client B');
+    $pendingA = Target::factory()->for($clientA)->create([
+        'nama' => 'Target Pending Client A',
+        'status_verifikasi' => Target::PENDING,
+    ]);
 
     // Guest is redirected to login.
     $this->get('/artex')->assertRedirect('/login');
 
-    // Client cannot access /artex or start missions.
-    $this->actingAs($client)->get('/artex')->assertForbidden();
-    expect(fn () => app(StartArtexMission::class)->handle($client, $verified, 'Coba akses client'))
+    // User without permissions cannot access /artex or start missions.
+    $this->actingAs($noRoleUser)->get('/artex')->assertForbidden();
+    expect(fn () => app(StartArtexMission::class)->handle($noRoleUser, $targetA, 'Coba akses tanpa izin'))
         ->toThrow(AuthorizationException::class);
 
     // Admin may view /artex (audit) but cannot launch missions.
     $this->actingAs($admin)->get('/artex')->assertOk();
-    expect(fn () => app(StartArtexMission::class)->handle($admin, $verified, 'Coba launch admin'))
+    expect(fn () => app(StartArtexMission::class)->handle($admin, $targetA, 'Coba launch admin'))
         ->toThrow(AuthorizationException::class);
 
-    // Analyst cannot target an unverified target.
-    expect(fn () => app(StartArtexMission::class)->handle($analystA, $pending, 'Audit target belum verified'))
+    // Client A sees only their own verified target on /artex, never Client B's or pending targets.
+    $this->actingAs($clientA);
+    $this->get('/artex')->assertOk();
+    Volt::test('artex.console')
+        ->assertSee('Target Milik Client A')
+        ->assertDontSee('Target Milik Client B')
+        ->assertDontSee('Target Pending Client A')
+        ->set('targetId', $targetB->id)
+        ->set('objective', 'Coba audit target milik orang lain')
+        ->call('launchMission')
+        ->assertForbidden();
+
+    // Client A cannot target their own unverified target or Client B's verified target.
+    expect(fn () => app(StartArtexMission::class)->handle($clientA, $pendingA, 'Audit target belum verified'))
+        ->toThrow(AuthorizationException::class);
+    expect(fn () => app(StartArtexMission::class)->handle($clientA, $targetB, 'Audit target milik client B'))
         ->toThrow(AuthorizationException::class);
 
-    // Analyst B cannot select or cancel Analyst A's mission (IDOR).
-    $missionA = ArtexMission::factory()->for($analystA)->for($verified)->create([
-        'objective' => 'Misi privat analyst A',
+    // Client B cannot select or cancel Client A's mission (IDOR).
+    $missionA = ArtexMission::factory()->for($clientA)->for($targetA)->create([
+        'objective' => 'Misi privat client A',
         'status' => ArtexMission::COMPLETED,
     ]);
 
-    $this->actingAs($analystB);
+    $this->actingAs($clientB);
     Volt::test('artex.console')
-        ->assertDontSee('Misi privat analyst A')
+        ->assertDontSee('Misi privat client A')
         ->call('selectMission', $missionA->id)
         ->assertForbidden();
 });
 
 it('renders /artex console, Dual-Graph tabs, and strips raw HTML from LLM summaries', function () {
-    $analyst = artexAnalyst();
-    $target = artexVerifiedTarget();
+    $client = artexClient();
+    $target = artexVerifiedTarget($client);
 
-    $mission = ArtexMission::factory()->for($analyst)->for($target)->create([
+    $mission = ArtexMission::factory()->for($client)->for($target)->create([
         'status' => ArtexMission::COMPLETED,
         'progress' => 100,
         'summary' => "**Hasil:** CSP hilang.\n\n<script>alert(1)</script>[klik](javascript:alert(1))",
@@ -296,7 +317,7 @@ it('renders /artex console, Dual-Graph tabs, and strips raw HTML from LLM summar
         'severity' => 'medium',
     ]);
 
-    $this->actingAs($analyst);
+    $this->actingAs($client);
 
     $this->get('/artex')
         ->assertOk()
@@ -316,8 +337,8 @@ it('renders /artex console, Dual-Graph tabs, and strips raw HTML from LLM summar
 });
 
 it('syncs ARTEX worker discoveries into real scans, tool_calls, and findings tables', function () {
-    $analyst = artexAnalyst();
-    $target = artexVerifiedTarget();
+    $client = artexClient();
+    $target = artexVerifiedTarget($client);
 
     Http::fake([
         '*/chat/completions' => Http::sequence()
@@ -362,7 +383,7 @@ it('syncs ARTEX worker discoveries into real scans, tool_calls, and findings tab
     ]);
 
     $mission = app(StartArtexMission::class)->handle(
-        $analyst,
+        $client,
         $target,
         'Audit penuh dan simpan temuan ke tabel findings.',
         maxCycles: 1,
@@ -378,7 +399,7 @@ it('syncs ARTEX worker discoveries into real scans, tool_calls, and findings tab
         ->and($mission->scan->toolCalls->count())->toBe(2)
         ->and($mission->tokens_used)->toBe(600);
 
-    $this->actingAs($analyst);
+    $this->actingAs($client);
     Volt::test('artex.console')
         ->assertSee("Buka Scan #{$mission->scan_id}")
         ->call('switchWorkerTab', 'traffic')
@@ -386,8 +407,8 @@ it('syncs ARTEX worker discoveries into real scans, tool_calls, and findings tab
 });
 
 it('blocks mission deny_paths in ArtexWorker without sending any HTTP request to those paths', function () {
-    $analyst = artexAnalyst();
-    $target = artexVerifiedTarget();
+    $client = artexClient();
+    $target = artexVerifiedTarget($client);
 
     Http::fake([
         '*/chat/completions' => Http::sequence()
@@ -415,7 +436,7 @@ it('blocks mission deny_paths in ArtexWorker without sending any HTTP request to
     ]);
 
     $mission = app(StartArtexMission::class)->handle(
-        $analyst,
+        $client,
         $target,
         'Uji proteksi deny-path pada endpoint sensitif.',
         maxCycles: 1,
@@ -432,8 +453,8 @@ it('blocks mission deny_paths in ArtexWorker without sending any HTTP request to
 });
 
 it('stops planning further cycles when token_budget is reached', function () {
-    $analyst = artexAnalyst();
-    $target = artexVerifiedTarget();
+    $client = artexClient();
+    $target = artexVerifiedTarget($client);
 
     Http::fake([
         '*/chat/completions' => Http::sequence()
@@ -470,7 +491,7 @@ it('stops planning further cycles when token_budget is reached', function () {
     ]);
 
     $mission = app(StartArtexMission::class)->handle(
-        $analyst,
+        $client,
         $target,
         'Audit dengan batas anggaran token ketat.',
         maxCycles: 3,

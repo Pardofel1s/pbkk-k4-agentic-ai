@@ -61,4 +61,4 @@ it('refuses', function (Closure $scan, string $reason) {
 
 it('lets only admins issue certificates', function (string $role) {
     app(IssueCertificate::class)->handle(User::factory()->create()->assignRole($role), cleanRetest());
-})->with(['analyst', 'client'])->throws(AuthorizationException::class);
+})->with(['client'])->throws(AuthorizationException::class);

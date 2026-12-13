@@ -18,11 +18,11 @@ class ScanPolicy
      */
     public function create(User $user, Target $target): bool
     {
-        return $user->can('scans.run') && $target->isVerified();
+        return $user->can('scans.run') && $target->user_id === $user->id && $target->isVerified();
     }
 
     public function update(User $user, Scan $scan): bool
     {
-        return $user->can('scans.run');
+        return $user->can('scans.run') && $user->ownsTarget($scan->target_id);
     }
 }

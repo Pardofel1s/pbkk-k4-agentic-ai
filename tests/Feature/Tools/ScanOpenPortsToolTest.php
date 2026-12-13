@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AllowedHost;
 use App\Models\Target;
 use App\Models\User;
 use App\Tools\ScanOpenPortsTool;
@@ -8,7 +9,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
-    config()->set('llm.allowed_hosts', ['example.test']);
+    AllowedHost::factory()->create(['host' => 'example.test']);
 
     $this->context = new ToolContext(
         User::factory()->create(),
@@ -74,7 +75,7 @@ it('says so when no scanned port is open', function () {
 
 it('refuses a host outside the target scope and runs nothing', function () {
     Process::fake();
-    config()->set('llm.allowed_hosts', ['example.test', 'other.test']);
+    AllowedHost::factory()->create(['host' => 'other.test']);
 
     expect(fn () => (new ScanOpenPortsTool())->handle(['url' => 'http://other.test'], $this->context))
         ->toThrow(ValidationException::class);

@@ -131,7 +131,7 @@ new #[Layout('layouts.app')] class extends Component
 
     private function scannableTargets()
     {
-        return Target::query()->where('status_verifikasi', Target::VERIFIED)->orderByDesc('id');
+        return auth()->user()->targets()->where('status_verifikasi', Target::VERIFIED)->orderByDesc('id');
     }
 
     private function currentSession(): ?ChatSession

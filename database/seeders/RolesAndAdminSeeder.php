@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -28,17 +29,14 @@ class RolesAndAdminSeeder extends Seeder
             'reports.view',
             'certificates.issue',
         ],
-        'analyst' => [
-            'targets.view-any',
+        'client' => [
+            'targets.create',
             'scans.run',
             'chat.use',
             'findings.manage',
+            'profiles.create',
             'reports.view',
-            'comments.create',
-        ],
-        'client' => [
-            'targets.create',
-            'reports.view',
+            'reports.generate',
             'comments.create',
         ],
     ];
@@ -63,9 +61,24 @@ class RolesAndAdminSeeder extends Seeder
             Role::findByName($role, 'web')->syncPermissions($permissions);
         }
 
+        $this->migrateLegacyRole();
         $registrar->forgetCachedPermissions();
-
         $this->seedAdmin();
+        $this->call([AllowedHostSeeder::class, ScanProfileSeeder::class]);
+    }
+
+    private function migrateLegacyRole(): void
+    {
+        DB::transaction(function (): void {
+            $legacy = Role::query()->where(['name' => 'analyst', 'guard_name' => 'web'])->first();
+
+            if ($legacy === null) {
+                return;
+            }
+
+            User::role($legacy)->eachById(fn (User $user) => $user->assignRole('client'));
+            $legacy->delete();
+        });
     }
 
     private function seedAdmin(): void

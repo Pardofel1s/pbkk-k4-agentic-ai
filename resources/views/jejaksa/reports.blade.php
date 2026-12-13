@@ -30,7 +30,7 @@
                             <td><a class="text-link" href="{{ route('reports.show', $report) }}" wire:navigate>Buka →</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="5"><div class="empty"><h3>Belum ada laporan</h3><p>Laporan dibuat analyst dari scan yang sudah selesai.</p></div></td></tr>
+                        <tr><td colspan="5"><div class="empty"><h3>Belum ada laporan</h3><p>Laporan dibuat pemilik target dari scan yang sudah selesai.</p></div></td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -45,7 +45,7 @@
             <p class="page-description">Laporan #{{ $item->id }} · Versi {{ $item->versi }} · {{ $item->generated_at->translatedFormat('d M Y, H:i') }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            @can('update', $scan)
+            @can('create', [App\Models\Report::class, $scan])
                 <button wire:loading.attr="disabled" type="button" class="btn-secondary" wire:click="generateReport">Buat versi baru</button>
             @endcan
             @can('create', [App\Models\Comment::class, $item])

@@ -31,6 +31,7 @@
 @else
     @php($active = in_array($item->status, ['queued', 'running'], true))
     @php($canRun = auth()->user()->can('create', [App\Models\Scan::class, $item->target]))
+    @php($reusable = $item->scanProfile->isVisibleTo(auth()->user()))
     <div @if($active) wire:poll.3s @endif>
         <a href="{{ route('scans.index') }}" wire:navigate class="text-link">← Semua pemindaian</a>
         <div class="page-head mt-4">
@@ -45,15 +46,20 @@
                 @can('update', $item)
                     @if($active)
                         <button wire:loading.attr="disabled" type="button" class="btn-danger" wire:click="cancelScan" wire:confirm="Batalkan scan ini? Tool yang sedang berjalan diselesaikan dulu.">Batalkan scan</button>
-                    @elseif($canRun)
+                    @elseif($canRun && $reusable)
                         <button wire:loading.attr="disabled" type="button" class="btn-secondary" wire:click="retryScan">{{ $item->status === 'completed' ? 'Re-test' : 'Jalankan ulang' }}</button>
                     @endif
+                @endcan
+                @can('create', [App\Models\Report::class, $item])
                     @if($item->status === 'completed')
                         <button wire:loading.attr="disabled" type="button" class="btn-primary" wire:click="generateReport"><x-jejaksa.icon name="file" size="16" />Buat laporan</button>
                     @endif
                 @endcan
             </div>
         </div>
+        @if(! $active && $canRun && ! $reusable)
+            <div class="info-box mb-5">{{ App\Models\ScanProfile::NOT_REUSABLE }}</div>
+        @endif
         <section class="panel mb-6 p-5">
             <div>
                 <p class="text-sm font-semibold">{{ match($item->status) {
@@ -73,7 +79,7 @@
             <div class="info-box mb-5">Re-test dari <a class="underline" href="{{ route('scans.show', $item->retestOf) }}" wire:navigate>scan #{{ $item->retestOf->id }}</a>. Temuan scan asal yang tidak ditemukan lagi otomatis ditandai sudah diperbaiki.</div>
         @endif
         <div class="tabs" x-data="workspaceTabs" @keydown="onKey($event)" role="tablist" aria-label="Detail pemindaian">
-            @foreach(array_filter(['overview' => 'Ringkasan', 'findings' => 'Temuan', 'logs' => $toolCalls->isNotEmpty() || auth()->user()->can('targets.view-any') ? 'Aktivitas tool' : null, 'config' => 'Konfigurasi', 'reports' => 'Laporan']) as $key => $label)
+            @foreach(['overview' => 'Ringkasan', 'findings' => 'Temuan', 'logs' => 'Aktivitas tool', 'config' => 'Konfigurasi', 'reports' => 'Laporan'] as $key => $label)
                 <button type="button" class="tab" role="tab" tabindex="{{ $tab === $key ? 0 : -1 }}" id="scan-tab-{{ $key }}" aria-controls="scan-panel" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" wire:click="$set('tab','{{ $key }}')">{{ $label }}@if($key === 'findings')<span class="ml-2 rounded bg-slate-700 px-1.5 text-[10px]">{{ $findings->count() }}</span>@endif</button>
             @endforeach
         </div>
@@ -110,7 +116,7 @@
                 <section class="panel">
                     <div class="panel-heading">
                         <h2 class="text-sm font-semibold">Aktivitas tool</h2>
-                        @can('targets.view-any')<a href="{{ route('executions.show', $item) }}" class="text-link" wire:navigate>Detail eksekusi →</a>@endcan
+                        <a href="{{ route('executions.show', $item) }}" class="text-link" wire:navigate>Detail eksekusi →</a>
                     </div>
                     <div class="divide-y divide-slate-700">
                         @forelse($toolCalls as $call)

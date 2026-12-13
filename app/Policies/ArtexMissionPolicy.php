@@ -10,7 +10,7 @@ use App\Models\User;
 class ArtexMissionPolicy
 {
     /**
-     * Analysts who can use the AI assistant and admins auditing sessions may open ARTEX.
+     * Users who can use the AI assistant and admins auditing sessions may open ARTEX.
      */
     public function viewAny(User $user): bool
     {
@@ -39,7 +39,7 @@ class ArtexMissionPolicy
     }
 
     /**
-     * Updating/cancelling an active mission is restricted to its analyst owner.
+     * Updating/cancelling an active mission is restricted to its owner.
      */
     public function update(User $user, ArtexMission $artexMission): bool
     {

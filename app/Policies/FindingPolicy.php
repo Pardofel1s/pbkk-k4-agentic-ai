@@ -14,6 +14,6 @@ class FindingPolicy
 
     public function update(User $user, Finding $finding): bool
     {
-        return $user->can('findings.manage');
+        return $user->can('findings.manage') && $user->ownsScan($finding->scan_id);
     }
 }

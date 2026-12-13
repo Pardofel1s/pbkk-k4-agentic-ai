@@ -112,7 +112,7 @@ class ArtexMission extends Model
     }
 
     /**
-     * Missions a user may list: auditors with chat.view-any see all, analysts see their own.
+     * Missions a user may list: auditors with chat.view-any see all, clients see their own.
      *
      * @param  Builder<self>  $query
      */

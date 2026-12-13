@@ -22,6 +22,7 @@ class ScanProfileFactory extends Factory
             'tipe' => fake()->randomElement(['quick', 'full', 'auth']),
             'deskripsi' => fake()->sentence(),
             'pengaturan' => ['max_depth' => 3, 'rate_limit' => 5],
+            'is_builtin' => true,
         ];
     }
 }

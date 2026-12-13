@@ -84,12 +84,4 @@ class Target extends Model
     {
         return $this->morphMany(ToolCall::class, 'loggable');
     }
-
-    /**
-     * @return HasMany<ArtexMission, $this>
-     */
-    public function artexMissions(): HasMany
-    {
-        return $this->hasMany(ArtexMission::class);
-    }
 }

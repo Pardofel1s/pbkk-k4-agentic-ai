@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AllowedHost;
 use App\Models\Target;
 use App\Models\User;
 use App\Tools\CheckCsrfTokenTool;
@@ -8,7 +9,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
-    config()->set('llm.allowed_hosts', ['example.test', 'other.test']);
+    AllowedHost::factory()->create(['host' => 'example.test']);
+    AllowedHost::factory()->create(['host' => 'other.test']);
 
     $this->context = new ToolContext(
         User::factory()->create(),

@@ -1,7 +1,6 @@
 <?php
 
 use App\Actions\CreateTarget;
-use App\Actions\RegisterAnalyst;
 use App\Actions\VerifyTarget;
 use App\Models\Certificate;
 use App\Models\ChatSession;
@@ -54,8 +53,13 @@ describe('accounts', function () {
 
         $this->seed(DatabaseSeeder::class);
 
-        expect(User::query()->firstWhere('email', 'analyst@example.com')->can('scans.run'))->toBeTrue()
-            ->and(User::query()->firstWhere('email', 'client@example.com')->can('scans.run'))->toBeFalse();
+        $client = User::query()->firstWhere('email', 'client@example.com');
+
+        expect(Role::query()->orderBy('name')->pluck('name')->all())->toBe(['admin', 'client'])
+            ->and($client->can('profiles.create'))->toBeTrue()
+            ->and($client->can('scans.run'))->toBeTrue()
+            ->and($client->can('chat.use'))->toBeTrue()
+            ->and($client->can('targets.view-any'))->toBeFalse();
     });
 
     it('refuses to create the admin without ADMIN_PASSWORD', function () {
@@ -76,20 +80,28 @@ describe('accounts', function () {
         expect(User::query()->firstWhere('email', 'client@example.com')->getRoleNames()->all())->toBe(['client']);
     });
 
-    it('lets only admins register analysts', function () {
-        $input = ['name' => 'Ana', 'email' => 'ana@example.com', 'password' => 'password', 'password_confirmation' => 'password'];
+    it('moves former analysts to client on repeated seeds and preserves the account and its records', function () {
+        $legacy = Role::findOrCreate('analyst', 'web');
+        $legacy->givePermissionTo('scans.run', 'chat.use', 'targets.view-any');
+        $user = User::factory()->create()->assignRole($legacy);
+        $target = targetOf($user);
 
-        $analyst = app(RegisterAnalyst::class)->handle(seededAdmin(), $input);
+        $this->seed(RolesAndAdminSeeder::class);
+        $this->seed(RolesAndAdminSeeder::class);
 
-        expect($analyst->getRoleNames()->all())->toBe(['analyst'])
-            ->and(fn () => app(RegisterAnalyst::class)->handle($analyst, [...$input, 'email' => 'eve@example.com']))
-            ->toThrow(AuthorizationException::class);
+        $user->refresh();
+        expect($user->getRoleNames()->all())->toBe(['client'])
+            ->and($user->ownsTarget($target->id))->toBeTrue()
+            ->and($user->can('targets.view-any'))->toBeFalse()
+            ->and($user->can('scans.run'))->toBeTrue()
+            ->and($user->can('chat.use'))->toBeTrue()
+            ->and(Role::query()->orderBy('name')->pluck('name')->all())->toBe(['admin', 'client']);
     });
 
     it('never lets the admin delete their own account', function () {
         expect(seededAdmin()->can('delete', seededAdmin()))->toBeFalse()
             ->and(seededAdmin()->can('delete', userWithRole('client')))->toBeTrue()
-            ->and(userWithRole('analyst')->can('delete', userWithRole('client')))->toBeFalse();
+            ->and(userWithRole('client')->can('delete', userWithRole('client')))->toBeFalse();
     });
 });
 
@@ -99,8 +111,8 @@ describe('targets', function () {
             ->and(app(CreateTarget::class)->handle(seededAdmin(), targetInput())->status_verifikasi)->toBe(Target::VERIFIED);
     });
 
-    it('does not let analysts create targets', function () {
-        app(CreateTarget::class)->handle(userWithRole('analyst'), targetInput());
+    it('does not let accounts without permission create targets', function () {
+        app(CreateTarget::class)->handle(User::factory()->create(), targetInput());
     })->throws(AuthorizationException::class);
 
     it('rejects production targets', function () {
@@ -121,7 +133,7 @@ describe('targets', function () {
         app(VerifyTarget::class)->handle(seededAdmin(), $target, Target::VERIFIED);
 
         expect($target->fresh()->isVerified())->toBeTrue()
-            ->and(fn () => app(VerifyTarget::class)->handle(userWithRole('analyst'), $target, Target::REJECTED))
+            ->and(fn () => app(VerifyTarget::class)->handle(userWithRole('client'), $target, Target::REJECTED))
             ->toThrow(AuthorizationException::class);
     });
 
@@ -142,22 +154,24 @@ describe('targets', function () {
         targetOf(userWithRole('client'));
 
         expect(Target::visibleTo($client)->count())->toBe(1)
-            ->and(Target::visibleTo(userWithRole('analyst'))->count())->toBe(2);
+            ->and(Target::visibleTo(seededAdmin())->count())->toBe(2);
     });
 });
 
 describe('testing results', function () {
-    it('runs scans only by analysts and only on verified targets', function () {
-        $analyst = userWithRole('analyst');
+    it('requires both scan permission and ownership of a verified target', function () {
+        $operator = userWithRole('client');
         $client = userWithRole('client');
+        $foreignScan = Scan::factory()->for(targetOf($client))->create();
 
-        expect($analyst->can('create', [Scan::class, targetOf($client)]))->toBeTrue()
-            ->and($analyst->can('create', [Scan::class, targetOf($client, Target::PENDING)]))->toBeFalse()
-            ->and($client->can('create', [Scan::class, targetOf($client)]))->toBeFalse()
+        expect($operator->can('create', [Scan::class, targetOf($operator)]))->toBeTrue()
+            ->and($operator->can('create', [Scan::class, targetOf($operator, Target::PENDING)]))->toBeFalse()
+            ->and($operator->can('create', [Scan::class, targetOf($client)]))->toBeFalse()
+            ->and($operator->can('update', $foreignScan))->toBeFalse()
             ->and(seededAdmin()->can('create', [Scan::class, targetOf($client)]))->toBeFalse();
     });
 
-    it('shows clients only their own results, read-only', function () {
+    it('allows clients to review and generate only their own results', function () {
         $client = userWithRole('client');
         $own = Scan::factory()->for(targetOf($client))->create();
         $other = Scan::factory()->create();
@@ -166,20 +180,25 @@ describe('testing results', function () {
             ->and($client->can('view', $other))->toBeFalse()
             ->and($client->can('view', Finding::factory()->for($own)->create()))->toBeTrue()
             ->and($client->can('view', Finding::factory()->for($other)->create()))->toBeFalse()
-            ->and($client->can('update', Finding::factory()->for($own)->create()))->toBeFalse()
+            ->and($client->can('update', Finding::factory()->for($own)->create()))->toBeTrue()
+            ->and($client->can('update', Finding::factory()->for($other)->create()))->toBeFalse()
+            ->and($client->can('create', [Report::class, $own]))->toBeTrue()
+            ->and($client->can('create', [Report::class, $other]))->toBeFalse()
             ->and($client->can('view', Report::factory()->for($own)->create()))->toBeTrue()
             ->and($client->can('view', Report::factory()->for($other)->create()))->toBeFalse()
             ->and($client->can('view', Certificate::factory()->for($own)->create()))->toBeTrue()
             ->and($client->can('view', Certificate::factory()->for($other)->create()))->toBeFalse();
     });
 
-    it('keeps chat sessions from clients and lets admins audit them read-only', function () {
-        $session = ChatSession::factory()->for(userWithRole('analyst'))->create();
+    it('keeps chat sessions private between clients and lets admins audit them read-only', function () {
+        $owner = userWithRole('client');
+        $session = ChatSession::factory()->for($owner)->create();
 
         expect(userWithRole('client')->can('view', $session))->toBeFalse()
+            ->and($owner->can('view', $session))->toBeTrue()
             ->and(seededAdmin()->can('view', $session))->toBeTrue()
             ->and(seededAdmin()->can('update', $session))->toBeFalse()
-            ->and(userWithRole('analyst')->can('view', $session))->toBeFalse();
+            ->and(seededAdmin()->can('create', ChatSession::class))->toBeFalse();
     });
 });
 
@@ -193,7 +212,7 @@ describe('comments', function () {
             ->and($client->can('create', [Comment::class, Report::factory()->for($scan)->create()]))->toBeTrue()
             ->and($client->can('create', [Comment::class, Finding::factory()->create()]))->toBeFalse()
             ->and($client->can('create', [Comment::class, $scan]))->toBeFalse()
-            ->and(userWithRole('analyst')->can('create', [Comment::class, $finding]))->toBeTrue()
+            ->and(userWithRole('client')->can('create', [Comment::class, $finding]))->toBeFalse()
             ->and(seededAdmin()->can('create', [Comment::class, $finding]))->toBeFalse();
     });
 
@@ -201,7 +220,7 @@ describe('comments', function () {
         $comment = Comment::factory()->for(userWithRole('client'))->create();
 
         expect($comment->user->can('delete', $comment))->toBeTrue()
-            ->and(userWithRole('analyst')->can('delete', $comment))->toBeFalse();
+            ->and(userWithRole('client')->can('delete', $comment))->toBeFalse();
     });
 
     it('removes comments of findings and reports deleted through a cascade', function () {

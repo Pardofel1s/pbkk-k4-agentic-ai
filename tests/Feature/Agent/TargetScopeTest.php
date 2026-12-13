@@ -1,10 +1,14 @@
 <?php
 
+use App\Models\AllowedHost;
 use App\Models\Target;
 use App\Services\Agent\TargetScope;
 
 beforeEach(function () {
-    config()->set('llm.allowed_hosts', ['app.test', 'api.app.test', 'admin.app.test', 'other.test']);
+    AllowedHost::factory()->create(['host' => 'app.test']);
+    AllowedHost::factory()->create(['host' => 'api.app.test']);
+    AllowedHost::factory()->create(['host' => 'admin.app.test']);
+    AllowedHost::factory()->create(['host' => 'other.test']);
 
     $this->target = Target::factory()->create(['base_url' => 'https://app.test']);
     $this->scope = new TargetScope();
@@ -17,7 +21,6 @@ it('allows the target base host, case-insensitively', function () {
 });
 
 it('only allows the port of the target base url', function () {
-    config()->set('llm.allowed_hosts', ['localhost']);
     $target = Target::factory()->create(['base_url' => 'http://localhost:8080']);
 
     expect($this->scope->allows($target, 'http://localhost:8080/login'))->toBeTrue()
@@ -42,7 +45,7 @@ it('allows hosts matched by an include rule', function () {
     expect($this->scope->allows($this->target, 'https://api.app.test/v1'))->toBeTrue();
 });
 
-it('still requires the config allowlist for included hosts', function () {
+it('still requires each included host to be registered in the allowlist', function () {
     $this->target->targetScopeRules()->create(['pola_domain' => '*.app.test', 'tipe' => 'include']);
 
     expect($this->scope->allows($this->target, 'https://cdn.app.test'))->toBeFalse();

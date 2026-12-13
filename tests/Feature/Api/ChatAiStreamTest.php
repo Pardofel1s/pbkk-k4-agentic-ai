@@ -13,7 +13,7 @@ beforeEach(function (): void {
         'llm.api_key' => 'test-key',
         'llm.ollama.enabled' => false,
     ]);
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->create()->assignRole('client');
     $this->sse = <<<'SSE'
 data: {"model":"test-model","choices":[{"delta":{"content":"Periksa "},"finish_reason":null}]}
 
