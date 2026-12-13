@@ -1,10 +1,16 @@
 <?php
 
+use App\Actions\GenerateReport;
 use App\Models\ArtexMission;
 use App\Models\ChatMessage;
 use App\Models\ChatSession;
+use App\Models\Finding;
+use App\Models\Report;
+use App\Models\Scan;
+use App\Models\ScanProfile;
 use App\Models\Target;
 use App\Services\Agent\StartAgentTurn;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use League\CommonMark\Environment\Environment;
@@ -27,13 +33,21 @@ new #[Layout('layouts.app')] class extends Component
 
     public string $newSessionModel = '';
 
+    public string $activeTab = 'chat';
+
+    public string $denyPathsInput = '/logout, /delete, /transfer';
+
+    /** @var list<string> */
+    public array $selectedSteps = [];
+
+    public string $notice = '';
+
     public function mount(): void
     {
         $this->newSessionModel = config('demo.default_model');
-
-        // Default to the newest verified target the user can scan.
         $this->targetId = (int) $this->scannableTargets()->value('id');
         $this->sessionId = (int) ($this->sessions()->value('id') ?: 0) ?: null;
+        $this->syncSessionContext();
     }
 
     #[On('agent-session-selected')]
@@ -42,6 +56,9 @@ new #[Layout('layouts.app')] class extends Component
         abort_unless($this->sessions()->whereKey($sessionId)->exists(), 404);
 
         $this->sessionId = $sessionId;
+        $this->activeTab = 'chat';
+        $this->notice = '';
+        $this->syncSessionContext();
     }
 
     #[On('agent-session-new')]
@@ -56,28 +73,139 @@ new #[Layout('layouts.app')] class extends Component
             ])['newSessionModel'];
         }
 
-        $this->sessionId = auth()->user()->chatSessions()->create([
+        $session = auth()->user()->chatSessions()->create([
             'model_llm' => $model,
-        ])->id;
+            'deny_paths' => $this->parsedDenyPaths(),
+        ]);
+
+        $this->sessionId = $session->id;
         $this->prompt = '';
+        $this->activeTab = 'chat';
+        $this->selectedSteps = [];
+        $this->notice = '';
+        $this->syncSessionContext();
 
         $this->dispatch('agent-session-created', sessionId: $this->sessionId);
     }
 
+    public function switchTab(string $tab): void
+    {
+        if (in_array($tab, ['chat', 'progress', 'findings', 'reports'], true)) {
+            $this->activeTab = $tab;
+        }
+    }
+
     public function send(StartAgentTurn $agent): void
     {
+        $this->notice = '';
         $session = $this->currentSession();
         abort_if($session === null, 404);
 
-        $target = Target::query()->findOrFail($this->targetId);
+        $effectiveTargetId = $this->targetId > 0 ? $this->targetId : (int) $session->target_id;
 
-        try {
-            $agent->handle(auth()->user(), $session, $target, $this->prompt);
-        } catch (ValidationException $e) {
-            throw $e;
+        if ($effectiveTargetId <= 0) {
+            throw ValidationException::withMessages([
+                'targetId' => 'Belum ada target terverifikasi milik Anda. Tambahkan target terlebih dahulu di halaman Target.',
+            ]);
         }
 
+        $target = Target::query()->find($effectiveTargetId);
+
+        if ($target === null) {
+            throw ValidationException::withMessages([
+                'targetId' => 'Target yang dipilih tidak ditemukan. Tambahkan atau pilih target terverifikasi milik Anda.',
+            ]);
+        }
+
+        $session->update(['deny_paths' => $this->parsedDenyPaths()]);
+
+        $agent->handle(auth()->user(), $session, $target, $this->prompt, null, requireApproval: true);
+
         $this->prompt = '';
+        $this->targetId = $target->id;
+        $this->syncSessionContext();
+    }
+
+    public function approvePlan(StartAgentTurn $agent): void
+    {
+        $this->notice = '';
+        $session = $this->currentSession();
+        abort_if($session === null, 404);
+
+        $session->update(['deny_paths' => $this->parsedDenyPaths()]);
+
+        $scan = $agent->approvePlan(auth()->user(), $session, $this->selectedSteps);
+        $this->syncSessionContext();
+
+        $this->notice = $scan !== null
+            ? "Rencana disetujui. Scan #{$scan->id} berjalan melalui mesin scan Jejaksa."
+            : 'Rencana disetujui dan sedang diproses.';
+    }
+
+    public function rejectPlan(StartAgentTurn $agent): void
+    {
+        $this->notice = '';
+        $session = $this->currentSession();
+        abort_if($session === null, 404);
+
+        $agent->rejectPlan(auth()->user(), $session);
+        $this->selectedSteps = [];
+        $this->notice = 'Rencana pemeriksaan ditolak. Tidak ada tool yang dijalankan.';
+    }
+
+    public function retestScan(int $scanId, StartAgentTurn $agent): void
+    {
+        $this->notice = '';
+        $session = $this->currentSession();
+        abort_if($session === null, 404);
+
+        $scan = $session->scans()->with(['target', 'scanProfile'])->findOrFail($scanId);
+        abort_unless(in_array($scan->status, [Scan::COMPLETED, Scan::FAILED, Scan::CANCELLED], true), 422);
+
+        Gate::authorize('create', [Scan::class, $scan->target]);
+
+        if (! $scan->scanProfile->isVisibleTo(auth()->user())) {
+            throw ValidationException::withMessages(['scan' => ScanProfile::NOT_REUSABLE]);
+        }
+
+        $new = $agent->startSessionScan(
+            auth()->user(),
+            $session,
+            $scan->scan_profile_id,
+            $scan->target_test_account_id,
+            $scan->status === Scan::COMPLETED ? $scan : null,
+        );
+
+        $this->activeTab = 'progress';
+        $this->notice = "Uji ulang Scan #{$new->id} dijadwalkan pada sesi ini.";
+    }
+
+    public function cancelScan(int $scanId): void
+    {
+        $this->notice = '';
+        $session = $this->currentSession();
+        abort_if($session === null, 404);
+
+        $scan = $session->scans()->findOrFail($scanId);
+        $this->authorize('update', $scan);
+
+        if (in_array($scan->status, [Scan::QUEUED, Scan::RUNNING], true)) {
+            $scan->update(['status' => Scan::CANCELLED, 'finished_at' => now()]);
+            $this->notice = "Scan #{$scan->id} dibatalkan.";
+        }
+    }
+
+    public function generateSessionReport(int $scanId, GenerateReport $generate): void
+    {
+        $this->notice = '';
+        $session = $this->currentSession();
+        abort_if($session === null, 404);
+
+        $scan = $session->scans()->with('target')->findOrFail($scanId);
+        $report = $generate->handle(auth()->user(), $scan);
+
+        $this->activeTab = 'reports';
+        $this->notice = "Laporan v{$report->versi} dibuat untuk Scan #{$scan->id}.";
     }
 
     public function with(): array
@@ -87,13 +215,99 @@ new #[Layout('layouts.app')] class extends Component
             ? $session->chatMessages()->with(['toolCalls.tool'])->oldest('id')->get()
             : collect();
 
+        $scans = $session
+            ? $session->scans()
+                ->with(['scanProfile', 'toolCalls.tool', 'reports'])
+                ->withCount(['findings', 'reports'])
+                ->latest('id')
+                ->get()
+            : collect();
+
+        $scanIds = $scans->pluck('id');
+
+        $findings = $scanIds->isNotEmpty()
+            ? Finding::query()
+                ->with(['vulnerabilityType', 'scan'])
+                ->whereIn('scan_id', $scanIds)
+                ->latest('id')
+                ->get()
+            : collect();
+
+        $reports = $scanIds->isNotEmpty()
+            ? Report::query()
+                ->with(['scan'])
+                ->whereIn('scan_id', $scanIds)
+                ->latest('id')
+                ->get()
+            : collect();
+
+        $busy = $session ? StartAgentTurn::isBusy($session) : false;
+        $hasRunningScan = $scans->contains(
+            fn (Scan $scan): bool => in_array($scan->status, [Scan::QUEUED, Scan::RUNNING], true)
+        );
+
+        if ($session && $session->hasPendingPlan() && $this->selectedSteps === []) {
+            $this->syncPendingSteps($session);
+        }
+
         return [
             'targets' => $this->scannableTargets()->get(),
             'session' => $session,
             'messages' => $messages,
+            'scans' => $scans,
+            'findings' => $findings,
+            'reports' => $reports,
             'codeBlocks' => $this->codeBlocks($messages),
-            'busy' => $session ? StartAgentTurn::isBusy($session) : false,
+            'busy' => $busy,
+            'polling' => $busy || $hasRunningScan,
         ];
+    }
+
+    private function syncSessionContext(): void
+    {
+        $session = $this->currentSession();
+
+        if ($session === null) {
+            $this->selectedSteps = [];
+
+            return;
+        }
+
+        if ($session->target_id !== null) {
+            $this->targetId = $session->target_id;
+        } elseif ($this->targetId <= 0) {
+            $this->targetId = (int) $this->scannableTargets()->value('id');
+        }
+
+        $this->denyPathsInput = implode(', ', $session->activeDenyPaths());
+        $this->syncPendingSteps($session);
+    }
+
+    private function syncPendingSteps(ChatSession $session): void
+    {
+        if (! $session->hasPendingPlan()) {
+            $this->selectedSteps = [];
+
+            return;
+        }
+
+        $this->selectedSteps = collect($session->pending_plan['steps'] ?? [])
+            ->filter(fn (array $step): bool => (bool) ($step['approved'] ?? false))
+            ->pluck('id')
+            ->map(fn ($id): string => (string) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function parsedDenyPaths(): array
+    {
+        return array_values(array_filter(array_map(
+            'trim',
+            preg_split('/[\r\n,]+/', $this->denyPathsInput) ?: [],
+        )));
     }
 
     /**
@@ -140,7 +354,7 @@ new #[Layout('layouts.app')] class extends Component
             return null;
         }
 
-        $session = ChatSession::query()->find($this->sessionId);
+        $session = ChatSession::query()->with('target')->find($this->sessionId);
 
         if ($session === null || auth()->user()->cannot('view', $session)) {
             return null;
@@ -150,7 +364,7 @@ new #[Layout('layouts.app')] class extends Component
     }
 }; ?>
 
-<div class="ai-canvas" x-data="{ codeOpen: false }">
+<div class="ai-canvas" x-data="{ codeOpen: false, guardOpen: false }">
     <section class="ai-main" aria-label="Ruang obrolan asisten AI">
         <header class="ai-topbar">
             <div class="flex min-w-0 items-center gap-3">
@@ -162,10 +376,10 @@ new #[Layout('layouts.app')] class extends Component
                 </div>
 
                 @if($session)
-                    <span class="hidden truncate text-xs font-medium text-neutral-200 md:inline">{{ $session->judul ?? 'Sesi #'.$session->id }}</span>
-                    <span class="hidden mono text-[11px] text-neutral-500 sm:inline">
-                        {{ $session->model_llm ?? config('llm.model') }}
-                    </span>
+                    <span class="hidden truncate text-xs font-medium text-neutral-200 lg:inline">{{ $session->judul ?? 'Sesi #'.$session->id }}</span>
+                    @if($session->target)
+                        <span class="hidden truncate mono text-[11px] text-neutral-500 xl:inline">· {{ $session->target->nama }}</span>
+                    @endif
                 @endif
 
                 @if($busy)
@@ -174,6 +388,28 @@ new #[Layout('layouts.app')] class extends Component
             </div>
 
             <div class="flex shrink-0 items-center gap-1.5">
+                @if($session)
+                    <div class="ai-mode-switch" role="tablist" aria-label="Panel sesi AI">
+                        <button type="button" role="tab" wire:click="switchTab('chat')" aria-selected="{{ $activeTab === 'chat' ? 'true' : 'false' }}" class="ai-mode-pill {{ $activeTab === 'chat' ? 'is-active' : '' }}">Chat</button>
+                        <button type="button" role="tab" wire:click="switchTab('progress')" aria-selected="{{ $activeTab === 'progress' ? 'true' : 'false' }}" class="ai-mode-pill {{ $activeTab === 'progress' ? 'is-active' : '' }}">
+                            Progres <span class="mono text-[10px] text-neutral-500">{{ $scans->count() }}</span>
+                        </button>
+                        <button type="button" role="tab" wire:click="switchTab('findings')" aria-selected="{{ $activeTab === 'findings' ? 'true' : 'false' }}" class="ai-mode-pill {{ $activeTab === 'findings' ? 'is-active' : '' }}">
+                            Temuan <span class="mono text-[10px] text-neutral-500">{{ $findings->count() }}</span>
+                        </button>
+                        <button type="button" role="tab" wire:click="switchTab('reports')" aria-selected="{{ $activeTab === 'reports' ? 'true' : 'false' }}" class="ai-mode-pill {{ $activeTab === 'reports' ? 'is-active' : '' }}">
+                            Laporan <span class="mono text-[10px] text-neutral-500">{{ $reports->count() }}</span>
+                        </button>
+                    </div>
+                @endif
+
+                @can('scans.run')
+                    <a href="{{ route('scans.create') }}" wire:navigate class="ai-ghost-btn" title="Buka wizard scan cepat">
+                        <x-jejaksa.icon name="scan" size="13" />
+                        <span>Scan cepat</span>
+                    </a>
+                @endcan
+
                 @can('create', App\Models\ChatSession::class)
                     @if(config('demo.enabled'))
                         <div>
@@ -204,22 +440,200 @@ new #[Layout('layouts.app')] class extends Component
             </div>
         </header>
 
+        @if($notice !== '')
+            <div role="status" class="border-b border-white/[0.06] bg-white/[0.03] px-5 py-2 text-xs text-neutral-200">
+                {{ $notice }}
+            </div>
+        @endif
+
         @if($session === null)
             <div class="ai-stream flex items-center">
                 <div class="ai-stream-inner py-8">
                     <p class="mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">Jejaksa · Asisten DAST</p>
                     <h2 class="mt-3 text-[30px] font-medium leading-[1.18] tracking-[-0.035em] text-white">Mulai sesi pengujian</h2>
-                    <p class="mt-2.5 max-w-md text-[14px] leading-relaxed text-neutral-400">Buat sesi baru, pilih target berstatus verified, lalu jalankan pemeriksaan keamanan web secara interaktif.</p>
-                    @can('create', App\Models\ChatSession::class)
-                        <button wire:click="startSession" wire:loading.attr="disabled" type="button" class="btn-primary mt-6 text-xs">
-                            <x-jejaksa.icon name="plus" size="14" />Sesi baru
-                        </button>
-                    @endcan
+                    <p class="mt-2.5 max-w-md text-[14px] leading-relaxed text-neutral-400">Satu sesi terhubung ke satu target dan mencatat seluruh progres scan, temuan, serta laporan di satu layar.</p>
+
+                    @if($targets->isEmpty())
+                        <div role="status" class="mt-6 max-w-lg rounded-xl border border-white/[0.1] bg-white/[0.03] p-4">
+                            <p class="text-sm font-medium text-white">Belum ada target terverifikasi untuk dipindai</p>
+                            <p class="mt-1 text-xs leading-relaxed text-neutral-400">Tambahkan target milik Anda terlebih dahulu agar AI dapat mengusulkan rencana pengujian dan menjalankan scan.</p>
+                            <a href="{{ route('targets.index') }}" wire:navigate class="btn-primary mt-3 inline-flex text-xs">
+                                <x-jejaksa.icon name="target" size="14" />Kelola Target
+                            </a>
+                        </div>
+                    @endif
+
+                    <div class="mt-6 flex flex-wrap items-center gap-2.5">
+                        @can('create', App\Models\ChatSession::class)
+                            <button wire:click="startSession" wire:loading.attr="disabled" type="button" class="btn-primary text-xs">
+                                <x-jejaksa.icon name="plus" size="14" />Sesi baru
+                            </button>
+                        @endcan
+                        @can('scans.run')
+                            <a href="{{ route('scans.create') }}" wire:navigate class="btn-secondary text-xs">
+                                <x-jejaksa.icon name="scan" size="14" />Scan cepat
+                            </a>
+                        @endcan
+                    </div>
+                </div>
+            </div>
+        @elseif($activeTab === 'progress')
+            <div @if($polling) wire:poll.3s @endif class="ai-stream" aria-label="Progres pemindaian sesi">
+                <div class="ai-stream-inner space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-4">
+                        <div>
+                            <p class="mono text-[11px] uppercase tracking-[0.14em] text-neutral-500">Progres Sesi</p>
+                            <h2 class="mt-1 text-lg font-medium text-white">{{ $session->target?->nama ?? 'Belum terikat ke target' }}</h2>
+                        </div>
+                        <a href="{{ route('scans.create') }}" wire:navigate class="btn-secondary text-xs">
+                            <x-jejaksa.icon name="scan" size="13" />Scan cepat
+                        </a>
+                    </div>
+
+                    @error('scan')
+                        <div role="alert" class="rounded-xl border border-white/[0.14] bg-white/[0.04] px-3.5 py-2.5 text-xs text-neutral-200">{{ $message }}</div>
+                    @enderror
+
+                    @forelse($scans as $scan)
+                        <div wire:key="session-scan-{{ $scan->id }}" class="rounded-xl border border-white/[0.08] bg-[#101012] p-4">
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="mono text-xs font-medium text-white">Scan #{{ $scan->id }}</span>
+                                        <x-jejaksa.badge :value="$scan->status" />
+                                        @if($scan->retest_of_id)
+                                            <span class="mono rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] text-neutral-300">Uji ulang #{{ $scan->retest_of_id }}</span>
+                                        @endif
+                                    </div>
+                                    <p class="mt-1 text-xs text-neutral-400">
+                                        {{ $scan->scanProfile?->nama ?? 'Profil scan' }} · {{ $scan->findings_count }} temuan · {{ $scan->created_at?->diffForHumans() }}
+                                    </p>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    @if(in_array($scan->status, [\App\Models\Scan::QUEUED, \App\Models\Scan::RUNNING], true))
+                                        <button type="button" wire:click="cancelScan({{ $scan->id }})" class="ai-ghost-btn text-xs">Batalkan</button>
+                                    @elseif($scan->status === \App\Models\Scan::COMPLETED)
+                                        <button type="button" wire:click="retestScan({{ $scan->id }})" class="ai-ghost-btn text-xs">Uji ulang</button>
+                                        <button type="button" wire:click="generateSessionReport({{ $scan->id }})" class="ai-ghost-btn text-xs">Buat laporan</button>
+                                    @endif
+                                    <a href="{{ route('scans.show', ['record' => $scan->id]) }}" wire:navigate class="ai-ghost-btn text-xs">Detail</a>
+                                </div>
+                            </div>
+
+                            <div class="mt-3">
+                                <div class="flex items-center justify-between text-[11px] text-neutral-400">
+                                    <span>Kemajuan</span>
+                                    <span class="mono text-neutral-200">{{ $scan->progress }}%</span>
+                                </div>
+                                <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                                    <div class="h-full rounded-full bg-white transition-all duration-300" style="width: {{ max(0, min(100, (int) $scan->progress)) }}%"></div>
+                                </div>
+                            </div>
+
+                            @if($scan->toolCalls->isNotEmpty())
+                                <div class="mt-3 space-y-1.5 border-t border-white/[0.06] pt-3">
+                                    @foreach($scan->toolCalls as $toolCall)
+                                        <div wire:key="scan-tc-{{ $toolCall->id }}" class="flex items-center justify-between text-xs">
+                                            <span class="mono text-neutral-300">{{ $toolCall->tool?->nama ?? 'tool' }}</span>
+                                            <span class="mono text-[11px] text-neutral-500">{{ $toolCall->status }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @empty
+                        <div class="rounded-xl border border-white/[0.07] bg-white/[0.02] p-6 text-center">
+                            <p class="text-sm text-neutral-300">Belum ada scan pada sesi ini.</p>
+                            <p class="mt-1 text-xs text-neutral-500">Kirim permintaan di tab Chat lalu setujui rencana AI untuk menjalankan scan pertama.</p>
+                        </div>
+                    @endforelse
+                </div>
+            </div>
+        @elseif($activeTab === 'findings')
+            <div @if($polling) wire:poll.3s @endif class="ai-stream" aria-label="Temuan keamanan sesi">
+                <div class="ai-stream-inner space-y-4">
+                    <div class="border-b border-white/[0.06] pb-4">
+                        <p class="mono text-[11px] uppercase tracking-[0.14em] text-neutral-500">Temuan Sesi</p>
+                        <h2 class="mt-1 text-lg font-medium text-white">{{ $findings->count() }} temuan tercatat</h2>
+                    </div>
+
+                    @forelse($findings as $finding)
+                        <div wire:key="session-finding-{{ $finding->id }}" class="rounded-xl border border-white/[0.08] bg-[#101012] p-4">
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <x-jejaksa.badge :value="$finding->severity" />
+                                        <x-jejaksa.badge :value="$finding->status" />
+                                        <span class="mono text-[11px] text-neutral-500">Scan #{{ $finding->scan_id }}</span>
+                                    </div>
+                                    <h3 class="mt-2 text-sm font-medium text-white">{{ $finding->vulnerabilityType?->nama ?? 'Temuan keamanan' }}</h3>
+                                    <p class="mt-0.5 truncate mono text-[11px] text-neutral-400">{{ $finding->url_terdampak }}</p>
+                                    @if($finding->proof)
+                                        <p class="mt-2 text-xs leading-relaxed text-neutral-400">{{ \Illuminate\Support\Str::limit($finding->proof, 220) }}</p>
+                                    @endif
+                                </div>
+                                <a href="{{ route('findings.show', ['record' => $finding->id]) }}" wire:navigate class="ai-ghost-btn shrink-0 text-xs">Tinjau</a>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="rounded-xl border border-white/[0.07] bg-white/[0.02] p-6 text-center">
+                            <p class="text-sm text-neutral-300">Belum ada temuan pada sesi ini.</p>
+                            <p class="mt-1 text-xs text-neutral-500">Temuan dari setiap scan yang disetujui akan muncul otomatis di sini.</p>
+                        </div>
+                    @endforelse
+                </div>
+            </div>
+        @elseif($activeTab === 'reports')
+            <div @if($polling) wire:poll.3s @endif class="ai-stream" aria-label="Laporan sesi">
+                <div class="ai-stream-inner space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-4">
+                        <div>
+                            <p class="mono text-[11px] uppercase tracking-[0.14em] text-neutral-500">Laporan Sesi</p>
+                            <h2 class="mt-1 text-lg font-medium text-white">{{ $reports->count() }} laporan tersimpan</h2>
+                        </div>
+
+                        @php
+                            $latestCompletedScan = $scans->firstWhere('status', \App\Models\Scan::COMPLETED);
+                        @endphp
+                        @if($latestCompletedScan)
+                            <button type="button" wire:click="generateSessionReport({{ $latestCompletedScan->id }})" class="btn-primary text-xs">
+                                <x-jejaksa.icon name="file" size="13" />Buat laporan (Scan #{{ $latestCompletedScan->id }})
+                            </button>
+                        @endif
+                    </div>
+
+                    @forelse($reports as $report)
+                        <div wire:key="session-report-{{ $report->id }}" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#101012] p-4">
+                            <div>
+                                <p class="text-sm font-medium text-white">Laporan v{{ $report->versi }} · Scan #{{ $report->scan_id }}</p>
+                                <p class="mt-0.5 text-xs text-neutral-500">Dibuat {{ $report->created_at?->diffForHumans() }}</p>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <a href="{{ route('reports.show', ['record' => $report->id]) }}" wire:navigate class="ai-ghost-btn text-xs">Buka &amp; Unduh</a>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="rounded-xl border border-white/[0.07] bg-white/[0.02] p-6 text-center">
+                            <p class="text-sm text-neutral-300">Belum ada laporan untuk sesi ini.</p>
+                            <p class="mt-1 text-xs text-neutral-500">Selesaikan minimal satu scan di sesi ini, lalu klik Buat laporan.</p>
+                        </div>
+                    @endforelse
                 </div>
             </div>
         @else
-            <div @if($busy) wire:poll.3s @endif class="ai-stream" aria-label="Riwayat percakapan">
+            <div @if($polling) wire:poll.3s @endif class="ai-stream" aria-label="Riwayat percakapan">
                 <div class="ai-stream-inner space-y-7">
+                    @if($targets->isEmpty() && $session->target === null)
+                        <div role="status" class="rounded-xl border border-white/[0.1] bg-white/[0.03] p-4">
+                            <p class="text-sm font-medium text-white">Belum ada target terverifikasi</p>
+                            <p class="mt-1 text-xs leading-relaxed text-neutral-400">Anda perlu menambahkan target yang diizinkan terlebih dahulu sebelum dapat menjalankan pengujian AI.</p>
+                            <a href="{{ route('targets.index') }}" wire:navigate class="btn-secondary mt-3 inline-flex text-xs">
+                                <x-jejaksa.icon name="target" size="13" />Buka halaman Target
+                            </a>
+                        </div>
+                    @endif
+
                     @forelse($messages as $message)
                         @if($message->role === 'user')
                             <div wire:key="chat-msg-{{ $message->id }}" class="flex flex-col items-end">
@@ -259,16 +673,70 @@ new #[Layout('layouts.app')] class extends Component
                         <div class="py-12">
                             <p class="mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">Sesi aktif</p>
                             <h2 class="mt-2.5 text-[28px] font-medium tracking-[-0.035em] text-white">Apa yang ingin diperiksa?</h2>
-                            <p class="mt-2 text-[14px] text-neutral-400">Tulis instruksi pengujian pada target berizin untuk memulai.</p>
+                            <p class="mt-2 text-[14px] text-neutral-400">Tulis instruksi pengujian. AI akan mengusulkan rencana tool terlebih dahulu sebelum dijalankan.</p>
                         </div>
                     @endforelse
+
+                    @if($session->hasPendingPlan())
+                        <div class="rounded-xl border border-white/[0.14] bg-[#111114] p-4" aria-label="Persetujuan rencana pemeriksaan AI">
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <p class="mono text-[10px] uppercase tracking-[0.14em] text-neutral-400">Menunggu Persetujuan Client</p>
+                                    <h3 class="mt-1 text-sm font-medium text-white">Rencana pemeriksaan yang diusulkan AI</h3>
+                                    <p class="mt-0.5 text-xs text-neutral-400">Belum ada tool yang berjalan. Pilih langkah yang ingin disetujui lalu tekan Setujui &amp; Jalankan.</p>
+                                </div>
+                            </div>
+
+                            <div class="mt-3 divide-y divide-white/[0.06] border-y border-white/[0.06]">
+                                @foreach($session->pending_plan['steps'] ?? [] as $step)
+                                    @php
+                                        $stepId = (string) ($step['id'] ?? '');
+                                        $deniedPrefix = $step['denied_by_path'] ?? null;
+                                    @endphp
+                                    <label wire:key="plan-step-{{ $stepId }}" class="flex cursor-pointer items-start gap-3 py-2.5 text-xs">
+                                        <input
+                                            type="checkbox"
+                                            value="{{ $stepId }}"
+                                            wire:model="selectedSteps"
+                                            class="mt-0.5 rounded border-white/20 bg-black text-white focus:ring-white/30"
+                                            @disabled($deniedPrefix !== null || ! ($step['registered'] ?? true))
+                                        >
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <span class="mono font-medium text-white">{{ $step['tool_name'] ?? 'tool' }}</span>
+                                                @if($deniedPrefix !== null)
+                                                    <span class="mono rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-neutral-400">Diblokir deny-path {{ $deniedPrefix }}</span>
+                                                @elseif(! ($step['registered'] ?? true))
+                                                    <span class="mono rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-neutral-400">Tool tidak terdaftar</span>
+                                                @endif
+                                            </div>
+                                            <p class="mt-0.5 truncate mono text-[11px] text-neutral-400">{{ $step['url'] ?? '' }}</p>
+                                        </div>
+                                    </label>
+                                @endforeach
+                            </div>
+
+                            @error('plan')
+                                <p role="alert" class="mt-2 text-xs text-neutral-200">{{ $message }}</p>
+                            @enderror
+
+                            <div class="mt-3.5 flex flex-wrap items-center gap-2">
+                                <button type="button" wire:click="approvePlan" wire:loading.attr="disabled" @disabled($busy) class="btn-primary text-xs">
+                                    Setujui &amp; Jalankan
+                                </button>
+                                <button type="button" wire:click="rejectPlan" wire:loading.attr="disabled" @disabled($busy) class="btn-secondary text-xs">
+                                    Tolak Rencana
+                                </button>
+                            </div>
+                        </div>
+                    @endif
 
                     @if($busy)
                         <div class="ai-assistant-row">
                             <span class="ai-assistant-mark animate-pulse" aria-hidden="true">
                                 <x-jejaksa.icon name="sparkles" size="15" />
                             </span>
-                            <p class="pt-0.5 text-xs text-neutral-400">Agent sedang memanggil tool…</p>
+                            <p class="pt-0.5 text-xs text-neutral-400">Agent sedang memproses…</p>
                         </div>
                     @endif
                 </div>
@@ -276,9 +744,11 @@ new #[Layout('layouts.app')] class extends Component
 
             <div class="ai-composer-wrap">
                 <form wire:submit="send" class="ai-composer">
-                    @error('prompt')
-                        <div role="alert" class="mb-2 rounded-lg border border-white/[0.14] bg-white/[0.04] px-3 py-1.5 text-xs text-neutral-200">{{ $message }}</div>
-                    @enderror
+                    @foreach(['prompt', 'targetId', 'target', 'plan'] as $field)
+                        @error($field)
+                            <div role="alert" class="mb-2 rounded-lg border border-white/[0.14] bg-white/[0.04] px-3 py-1.5 text-xs text-neutral-200">{{ $message }}</div>
+                        @enderror
+                    @endforeach
 
                     <label for="agent-prompt" class="sr-only">Pesan untuk agent</label>
                     <textarea
@@ -296,14 +766,40 @@ new #[Layout('layouts.app')] class extends Component
                         @keydown.meta.enter.prevent="$el.closest('form').requestSubmit()"
                     ></textarea>
 
+                    <div x-cloak x-show="guardOpen" class="mb-2 rounded-lg border border-white/[0.07] bg-[#0a0a0c] p-2.5">
+                        <label for="agent-deny-paths" class="block text-[10px] font-medium uppercase tracking-[0.12em] text-neutral-500">Daftar path terlarang (deny-path)</label>
+                        <input
+                            id="agent-deny-paths"
+                            type="text"
+                            wire:model="denyPathsInput"
+                            placeholder="/logout, /delete, /transfer"
+                            class="mt-1 w-full rounded border border-white/[0.08] bg-black/50 px-2.5 py-1.5 text-xs mono text-neutral-200 focus:border-white/25 focus:outline-none"
+                        >
+                    </div>
+
                     <div class="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
-                        <div class="flex items-center gap-1 min-w-0">
-                            <label for="agent-target" class="sr-only">Target</label>
-                            <select id="agent-target" wire:model="targetId" class="ai-ghost-select">
-                                @foreach($targets as $target)
-                                    <option value="{{ $target->id }}">{{ $target->nama }}</option>
-                                @endforeach
-                            </select>
+                        <div class="flex min-w-0 items-center gap-1">
+                            @if($session->target)
+                                <span class="truncate px-2 py-1 text-xs text-neutral-300" title="Target terikat pada sesi ini (1 sesi = 1 target)">
+                                    {{ $session->target->nama }}
+                                </span>
+                            @elseif($targets->isNotEmpty())
+                                <label for="agent-target" class="sr-only">Target</label>
+                                <select id="agent-target" wire:model="targetId" class="ai-ghost-select">
+                                    @foreach($targets as $target)
+                                        <option value="{{ $target->id }}">{{ $target->nama }}</option>
+                                    @endforeach
+                                </select>
+                            @else
+                                <a href="{{ route('targets.index') }}" wire:navigate class="ai-ghost-btn text-xs">Tambah target dulu</a>
+                            @endif
+
+                            <span class="h-3.5 w-px bg-white/[0.08]" aria-hidden="true"></span>
+
+                            <button type="button" @click="guardOpen = !guardOpen" class="ai-ghost-btn" :class="{ 'is-active': guardOpen }">
+                                <x-jejaksa.icon name="shield" size="12" />
+                                <span>Deny-path</span>
+                            </button>
                         </div>
 
                         <button
@@ -324,7 +820,7 @@ new #[Layout('layouts.app')] class extends Component
                         </button>
                     </div>
                 </form>
-                <p class="ai-composer-note">Hanya target berizin · jangan masukkan kredensial sensitif</p>
+                <p class="ai-composer-note">Hanya target berizin · AI mengusulkan rencana dulu sebelum tool berjalan</p>
             </div>
         @endif
     </section>

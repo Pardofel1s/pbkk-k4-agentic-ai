@@ -113,7 +113,7 @@ new class extends Component
         ], fn (array $item): bool => $item['visible']));
 
         $chatHistory = $user->can('chat.use')
-            ? $user->chatSessions()->latest('id')->take(15)->get()
+            ? $user->chatSessions()->with('target')->latest('id')->take(15)->get()
             : collect();
 
         $missionHistory = $user->can('viewAny', ArtexMission::class)
@@ -269,7 +269,7 @@ new class extends Component
                                 class="ai-rail-item {{ $activeSessionId === $item->id ? 'is-active' : '' }}"
                             >
                                 <p class="truncate text-[12.5px] {{ $activeSessionId === $item->id ? 'font-medium text-white' : 'text-neutral-300' }}">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
-                                <p class="mt-0.5 text-[10px] text-neutral-500 mono">{{ $item->model_llm ?? config('llm.model') }}</p>
+                                <p class="mt-0.5 truncate text-[10px] text-neutral-500 mono">{{ $item->target?->nama ?? ($item->model_llm ?? config('llm.model')) }}</p>
                             </button>
                         @else
                             <a

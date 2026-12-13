@@ -43,7 +43,7 @@ function fakeAgentConversation(): void
     ]);
 }
 
-it('runs a full live agent turn: prompt, tool call, answer', function () {
+it('proposes a plan first and runs tools via StartScan only after the client approves', function () {
     $user = agentClient();
     $target = demoTarget($user);
     fakeAgentConversation();
@@ -58,11 +58,27 @@ it('runs a full live agent turn: prompt, tool call, answer', function () {
 
     $session = ChatSession::query()->firstWhere('user_id', $user->id);
 
-    expect($session->chatMessages()->where('role', 'user')->count())->toBe(1)
+    // Before approval: zero tools and zero scans have executed.
+    expect($session->target_id)->toBe($target->id)
+        ->and($session->hasPendingPlan())->toBeTrue()
+        ->and($session->scans()->count())->toBe(0)
+        ->and($session->chatMessages()->whereHas('toolCalls')->exists())->toBeFalse();
+
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'localhost:8000'));
+
+    // Client approves the plan: StartScan runs, tool executes, findings & summary appear.
+    $component
+        ->assertSet('prompt', '')
+        ->assertSee('Setujui & Jalankan')
+        ->call('approvePlan');
+
+    $session->refresh();
+
+    expect($session->hasPendingPlan())->toBeFalse()
+        ->and($session->scans()->count())->toBe(1)
+        ->and($session->chatMessages()->where('role', 'user')->count())->toBe(1)
         ->and($session->chatMessages()->where('role', 'assistant')->where('isi', 'like', '%Content-Security-Policy%')->exists())->toBeTrue()
         ->and($session->chatMessages()->whereHas('toolCalls')->exists())->toBeTrue();
-
-    $component->assertSet('prompt', '');
 });
 
 it('renders agent markdown but strips raw html from the llm', function () {
@@ -162,4 +178,54 @@ it('shows user code as text in the code panel for the selected session', functio
         ->assertDontSeeHtml("<code>echo 'contoh';")
         ->dispatch('agent-session-selected', sessionId: $plain->id)
         ->assertDontSeeHtml('<code>&lt;p&gt;Halo&lt;/p&gt;');
+});
+
+it('shows a clear message instead of 404 when /agent is used without any verified target', function () {
+    $client = agentClient();
+    Http::fake();
+    $this->actingAs($client);
+
+    $this->get('/agent')
+        ->assertOk()
+        ->assertSee('Belum ada target terverifikasi');
+
+    Volt::test('agent.chat')
+        ->call('startSession')
+        ->set('prompt', 'Cek header keamanan')
+        ->call('send')
+        ->assertHasErrors(['targetId']);
+
+    Http::assertNothingSent();
+});
+
+it('shows Progres, Temuan, Laporan tabs and Scan cepat link in one screen', function () {
+    $client = agentClient();
+    $target = demoTarget($client);
+    $session = $client->chatSessions()->create(['target_id' => $target->id, 'model_llm' => 'qwen3:14b']);
+    $scan = \App\Models\Scan::factory()->for($target)->create([
+        'status' => \App\Models\Scan::COMPLETED,
+        'progress' => 100,
+    ]);
+    \App\Models\Scan::query()->whereKey($scan->id)->update(['chat_session_id' => $session->id]);
+    $finding = \App\Models\Finding::factory()->for($scan)->create([
+        'url_terdampak' => 'http://localhost:8000/login',
+        'proof' => 'Header CSP tidak ditemukan.',
+    ]);
+
+    $this->actingAs($client);
+
+    $this->get('/agent')
+        ->assertOk()
+        ->assertSee('Scan cepat')
+        ->assertSee(route('scans.create'), false);
+
+    Volt::test('agent.chat')
+        ->call('switchTab', 'progress')
+        ->assertSee("Scan #{$scan->id}")
+        ->call('switchTab', 'findings')
+        ->assertSee('http://localhost:8000/login')
+        ->assertSee('Header CSP tidak ditemukan.')
+        ->call('generateSessionReport', $scan->id)
+        ->assertSet('activeTab', 'reports')
+        ->assertSee("Laporan v1 · Scan #{$scan->id}");
 });
