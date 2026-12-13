@@ -148,11 +148,12 @@ app(IssueCertificate::class)->handle(auth()->user(), $retestScan); // Validation
 
 ## Sertifikat
 
-`IssueCertificate` (admin, `certificates.issue`) hanya menerbitkan sertifikat kalau:
+Sertifikat terbit **otomatis**: `RunScan` memanggil `IssueCertificate::issueWhenQualified()` setelah re-test selesai, jadi Client tidak butuh Admin. Admin tetap bisa menerbitkannya lewat `IssueCertificate::handle()` (`certificates.issue`). Sertifikat hanya terbit kalau:
 
 1. scan adalah **re-test** (`retest_of_id` terisi),
 2. statusnya `completed` (`Scan::COMPLETED`),
 3. **tidak ada finding `open`** di scan re-test itu (finding di scan awal tidak dihitung),
-4. scan itu belum punya sertifikat (satu sertifikat per scan).
+4. scan itu belum punya sertifikat (satu sertifikat per scan),
+5. **khusus jalur otomatis:** semua tool di profil scan berhasil dijalankan (`tool_calls` berstatus `success` dan keluarannya lolos `FindingRules::checked()`). Tool yang dimatikan, host tak terjangkau, atau profil tanpa tool berarti tidak ada sertifikat.
 
 Nomor: `CERT-<tahun>-<id scan 5 digit>`, berlaku 1 tahun (`due_date`). Pemilik target bisa melihatnya lewat `CertificatePolicy`.

@@ -131,11 +131,12 @@ class FindingRules
     /**
      * Whether a tool's answer means it really checked the target. ToolExecutor answers "Error: ..."
      * for a disabled or failing tool, and the tools answer "Could not ...", "Stopped at ..." or
-     * "... so it was not requested." when they never got a page to look at. Change together with app/Tools.
+     * "... so it was not requested." when they never got a page to look at, and scan_open_ports
+     * answers "Tidak bisa menjalankan nmap ..." or "nmap gagal untuk ...". Change together with app/Tools.
      */
     public function checked(string $output): bool
     {
-        return preg_match('/^(Error:|Could not |Stopped at )|so it was not requested\.\s*$/', $output) !== 1;
+        return preg_match('/^(Error:|Could not |Stopped at |Tidak bisa menjalankan nmap|nmap gagal untuk )|so it was not requested\.\s*$/', $output) !== 1;
     }
 
     /**

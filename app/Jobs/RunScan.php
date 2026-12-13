@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Actions\IssueCertificate;
 use App\Models\Finding;
 use App\Models\Scan;
 use App\Models\User;
@@ -92,9 +93,22 @@ class RunScan implements ShouldQueue
 
             $scan->update(['status' => Scan::COMPLETED, 'progress' => 100, 'finished_at' => now()]);
             $this->closeFixedFindings($scan, $rules, $checkedTools);
+            $this->issueCertificateWhenQualified($scan);
         } catch (Throwable $e) {
             report($e);
             $scan->update(['status' => Scan::FAILED, 'finished_at' => now()]);
+        }
+    }
+
+    /**
+     * A re-test that qualifies gets its certificate right away. A problem here must not turn a finished scan into a failed one.
+     */
+    private function issueCertificateWhenQualified(Scan $scan): void
+    {
+        try {
+            app(IssueCertificate::class)->issueWhenQualified($scan);
+        } catch (Throwable $e) {
+            report($e);
         }
     }
 
