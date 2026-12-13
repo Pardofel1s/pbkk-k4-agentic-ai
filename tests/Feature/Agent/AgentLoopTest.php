@@ -297,3 +297,26 @@ it('blocks session deny_paths during approved plan execution without touching th
 
     Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'example.test'));
 });
+
+it('does not save a plan or execute any tool when the client cancels while AI is planning', function () {
+    $scan = Scan::factory()->for($this->target)->create(['status' => Scan::RUNNING]);
+    Scan::query()->whereKey($scan->id)->update(['chat_session_id' => $this->session->id]);
+
+    Http::fake([
+        'llm.test/*' => function () {
+            app(\App\Services\Agent\StartAgentTurn::class)->cancel($this->client, $this->session);
+
+            return Http::response(llmToolCallReply('check_security_headers', ['url' => 'https://example.test'], 'call_cancel'));
+        },
+        'example.test*' => Http::response('should never run'),
+    ]);
+
+    $reply = $this->loop->run($this->session, new ToolContext($this->client, $this->target, $scan), requireApproval: true);
+
+    expect($reply->isi)->toContain('dibatalkan')
+        ->and($this->session->fresh()->hasPendingPlan())->toBeFalse()
+        ->and($scan->fresh()->status)->toBe(Scan::CANCELLED)
+        ->and(ToolCallRecord::query()->count())->toBe(0);
+
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'example.test'));
+});

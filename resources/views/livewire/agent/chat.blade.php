@@ -1,7 +1,6 @@
 <?php
 
 use App\Actions\GenerateReport;
-use App\Models\ArtexMission;
 use App\Models\ChatMessage;
 use App\Models\ChatSession;
 use App\Models\Finding;
@@ -93,6 +92,26 @@ new #[Layout('layouts.app')] class extends Component
         if (in_array($tab, ['chat', 'progress', 'findings', 'reports'], true)) {
             $this->activeTab = $tab;
         }
+    }
+
+    public function applyPreset(string $preset): void
+    {
+        $this->prompt = match ($preset) {
+            'surface' => 'Periksa header keamanan HTTP, flag cookie sesi, kebijakan CORS, dan potensi kebocoran informasi server pada target ini.',
+            'config' => 'Audit konfigurasi server target: cek berkas sensitif terbuka, konfigurasi TLS/sertifikat, dan kebijakan CORS.',
+            'runtime' => 'Uji proteksi runtime aplikasi: periksa token CSRF pada form, flag keamanan cookie, dan potensi reflected XSS.',
+            default => $this->prompt,
+        };
+    }
+
+    public function cancelTurn(StartAgentTurn $agent): void
+    {
+        $session = $this->currentSession();
+        abort_if($session === null, 404);
+
+        $agent->cancel(auth()->user(), $session);
+        $this->selectedSteps = [];
+        $this->notice = 'Permintaan AI dan pemindaian aktif dibatalkan.';
     }
 
     public function send(StartAgentTurn $agent): void
@@ -368,22 +387,18 @@ new #[Layout('layouts.app')] class extends Component
     <section class="ai-main" aria-label="Ruang obrolan asisten AI">
         <header class="ai-topbar">
             <div class="flex min-w-0 items-center gap-3">
-                <div class="ai-mode-switch" role="navigation" aria-label="Mode asisten AI">
-                    <a href="{{ route('agent.chat') }}" wire:navigate class="ai-mode-pill is-active" aria-current="page">Chat AI</a>
-                    @can('viewAny', \App\Models\ArtexMission::class)
-                        <a href="{{ route('artex.console') }}" wire:navigate class="ai-mode-pill">ARTEX</a>
-                    @endcan
-                </div>
-
                 @if($session)
-                    <span class="hidden truncate text-xs font-medium text-neutral-200 lg:inline">{{ $session->judul ?? 'Sesi #'.$session->id }}</span>
+                    <span class="truncate text-xs font-medium text-white">{{ $session->judul ?? 'Sesi #'.$session->id }}</span>
                     @if($session->target)
-                        <span class="hidden truncate mono text-[11px] text-neutral-500 xl:inline">· {{ $session->target->nama }}</span>
+                        <span class="hidden truncate mono text-[11px] text-neutral-500 sm:inline">· {{ $session->target->nama }}</span>
                     @endif
+                @else
+                    <span class="text-xs font-medium text-neutral-200">Chat AI</span>
                 @endif
 
                 @if($busy)
                     <x-jejaksa.badge value="warning" label="Memproses…" />
+                    <button type="button" wire:click="cancelTurn" class="ai-ghost-btn text-xs">Batalkan</button>
                 @endif
             </div>
 
@@ -670,10 +685,37 @@ new #[Layout('layouts.app')] class extends Component
                             </div>
                         @endif
                     @empty
-                        <div class="py-12">
-                            <p class="mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">Sesi aktif</p>
-                            <h2 class="mt-2.5 text-[28px] font-medium tracking-[-0.035em] text-white">Apa yang ingin diperiksa?</h2>
-                            <p class="mt-2 text-[14px] text-neutral-400">Tulis instruksi pengujian. AI akan mengusulkan rencana tool terlebih dahulu sebelum dijalankan.</p>
+                        <div class="py-8">
+                            <p class="mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">Jejaksa · OWASP WSTG v4.2</p>
+                            <h2 class="mt-3 text-[28px] font-medium leading-[1.16] tracking-[-0.035em] text-white">Mulai pemeriksaan target</h2>
+                            <p class="mt-2.5 max-w-lg text-[14px] leading-relaxed text-neutral-400">AI akan menyusun rencana tool terlebih dahulu. Tidak ada pengujian berjalan sebelum Anda menyetujuinya.</p>
+
+                            <div class="ai-preset-list mt-7">
+                                <button type="button" wire:click="applyPreset('surface')" class="ai-preset-row">
+                                    <span class="ai-preset-index">01</span>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-[13.5px] font-medium text-neutral-100">Audit permukaan &amp; header HTTP</p>
+                                        <p class="mt-0.5 mono text-[11px] text-neutral-500">check_security_headers · check_cors · check_info_disclosure</p>
+                                    </div>
+                                    <span class="ai-preset-arrow" aria-hidden="true">→</span>
+                                </button>
+                                <button type="button" wire:click="applyPreset('config')" class="ai-preset-row">
+                                    <span class="ai-preset-index">02</span>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-[13.5px] font-medium text-neutral-100">Konfigurasi server &amp; TLS</p>
+                                        <p class="mt-0.5 mono text-[11px] text-neutral-500">check_sensitive_files · check_tls · check_cors</p>
+                                    </div>
+                                    <span class="ai-preset-arrow" aria-hidden="true">→</span>
+                                </button>
+                                <button type="button" wire:click="applyPreset('runtime')" class="ai-preset-row">
+                                    <span class="ai-preset-index">03</span>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-[13.5px] font-medium text-neutral-100">Runtime, sesi &amp; proteksi form</p>
+                                        <p class="mt-0.5 mono text-[11px] text-neutral-500">check_cookie_flags · check_csrf_token · test_reflected_xss</p>
+                                    </div>
+                                    <span class="ai-preset-arrow" aria-hidden="true">→</span>
+                                </button>
+                            </div>
                         </div>
                     @endforelse
 

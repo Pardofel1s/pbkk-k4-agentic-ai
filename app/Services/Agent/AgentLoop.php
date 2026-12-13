@@ -4,7 +4,9 @@ namespace App\Services\Agent;
 
 use App\Models\ChatMessage;
 use App\Models\ChatSession;
+use App\Models\Scan;
 use App\Models\ToolCall as ToolCallRecord;
+use App\Services\Artex\PromptInjectionGuard;
 use App\Services\Llm\LlmClient;
 use App\Services\Llm\ToolCall as LlmToolCall;
 use App\Tools\ToolContext;
@@ -29,6 +31,7 @@ class AgentLoop
         private readonly LlmClient $llm,
         private readonly ToolExecutor $executor,
         private readonly ToolRegistry $tools,
+        private readonly PromptInjectionGuard $guard,
     ) {
     }
 
@@ -62,11 +65,19 @@ class AgentLoop
         $requestTimeout = $this->requestTimeout();
 
         for ($step = 0; $step < $maxSteps; $step++) {
+            if (StartAgentTurn::isCancelled($session)) {
+                return $this->finishCancelled($session, $context);
+            }
+
             if ($this->secondsLeft($deadline) < $requestTimeout) {
                 return $this->say($session, "Batas waktu {$budget} detik tercapai sebelum agent selesai. Coba persempit permintaannya.");
             }
 
             $reply = $this->llm->chat($messages);
+
+            if (StartAgentTurn::isCancelled($session)) {
+                return $this->finishCancelled($session, $context);
+            }
 
             if (! $reply->hasToolCalls()) {
                 return $this->say($session, $reply->content ?: 'Model tidak memberi jawaban.');
@@ -80,6 +91,10 @@ class AgentLoop
             $messages[] = $reply->raw['choices'][0]['message'];
 
             foreach ($reply->toolCalls as $call) {
+                if (StartAgentTurn::isCancelled($session)) {
+                    return $this->finishCancelled($session, $context);
+                }
+
                 $messages[] = [
                     'role' => 'tool',
                     'tool_call_id' => $call->id,
@@ -98,6 +113,10 @@ class AgentLoop
      */
     public function runApprovedPlan(ChatSession $session, ToolContext $context): ChatMessage
     {
+        if (StartAgentTurn::isCancelled($session)) {
+            return $this->finishCancelled($session, $context);
+        }
+
         $plan = $session->pending_plan;
 
         if (! is_array($plan) || empty($plan['steps'])) {
@@ -128,6 +147,10 @@ class AgentLoop
         $usedScanToolCallIds = [];
 
         foreach ($plan['steps'] as $step) {
+            if (StartAgentTurn::isCancelled($session)) {
+                return $this->finishCancelled($session, $context);
+            }
+
             $callId = (string) ($step['id'] ?? 'call');
             $toolName = (string) ($step['tool_name'] ?? '');
             $arguments = is_array($step['arguments'] ?? null) ? $step['arguments'] : [];
@@ -174,7 +197,9 @@ class AgentLoop
                 $messages[] = [
                     'role' => 'tool',
                     'tool_call_id' => $callId,
-                    'content' => $output,
+                    'content' => str_starts_with($output, 'Error:')
+                        ? $output
+                        : $this->guard->wrapUntrustedEvidence($toolName, $output),
                 ];
 
                 continue;
@@ -190,11 +215,19 @@ class AgentLoop
 
         $session->update(['pending_plan' => null]);
 
+        if (StartAgentTurn::isCancelled($session)) {
+            return $this->finishCancelled($session, $context);
+        }
+
         if ($this->secondsLeft($deadline) < $this->requestTimeout()) {
             return $this->say($session, "Batas waktu {$budget} detik tercapai sebelum ringkasan selesai. Hasil tool sudah tersimpan pada tab Progres & Temuan.");
         }
 
         $reply = $this->llm->chat($messages, ['tools' => false]);
+
+        if (StartAgentTurn::isCancelled($session)) {
+            return $this->finishCancelled($session, $context);
+        }
 
         return $this->say($session, $reply->content ?: 'Rencana pemeriksaan selesai dijalankan. Lihat detail pada tab Progres dan Temuan.');
     }
@@ -272,7 +305,30 @@ class AgentLoop
             return "Error: URL blocked by session deny-path rule [{$denied}].";
         }
 
-        return $this->executor->execute($call, $parent, $context);
+        $output = $this->executor->execute($call, $parent, $context);
+
+        return str_starts_with($output, 'Error:')
+            ? $output
+            : $this->guard->wrapUntrustedEvidence($call->name, $output);
+    }
+
+    private function finishCancelled(ChatSession $session, ToolContext $context): ChatMessage
+    {
+        $session->update(['pending_plan' => null]);
+
+        if ($context->scan !== null) {
+            Scan::query()
+                ->whereKey($context->scan->id)
+                ->whereIn('status', [Scan::QUEUED, Scan::RUNNING])
+                ->update([
+                    'status' => Scan::CANCELLED,
+                    'finished_at' => now(),
+                ]);
+        }
+
+        StartAgentTurn::clearCancel($session);
+
+        return $this->say($session, 'Permintaan dibatalkan oleh pengguna. Tidak ada tool atau pemindaian lanjutan yang dijalankan.');
     }
 
     private function requestTimeout(): int

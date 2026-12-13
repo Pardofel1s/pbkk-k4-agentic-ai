@@ -75,6 +75,8 @@ class StartAgentTurn
         }
 
         try {
+            self::clearCancel($session);
+
             if ($session->target_id === null) {
                 $session->update(['target_id' => $target->id]);
             }
@@ -142,6 +144,8 @@ class StartAgentTurn
         }
 
         try {
+            self::clearCancel($session);
+
             $plan = $session->pending_plan;
             $registeredTools = array_keys($this->tools->all());
             $steps = [];
@@ -201,6 +205,42 @@ class StartAgentTurn
         }
 
         return $scan;
+    }
+
+    /**
+     * Cancel an in-flight AI turn or active scan on this session so an AI call
+     * that is currently planning cannot save a plan or start tools afterwards.
+     */
+    public function cancel(User $user, ChatSession $session): void
+    {
+        Gate::forUser($user)->authorize('update', $session);
+
+        Cache::put(self::cancelKey($session->id), true, self::LOCK_SECONDS);
+
+        $session->update(['pending_plan' => null]);
+
+        Scan::query()
+            ->where('chat_session_id', $session->id)
+            ->whereIn('status', [Scan::QUEUED, Scan::RUNNING])
+            ->update([
+                'status' => Scan::CANCELLED,
+                'finished_at' => now(),
+            ]);
+    }
+
+    public static function isCancelled(ChatSession $session): bool
+    {
+        return (bool) Cache::get(self::cancelKey($session->id), false);
+    }
+
+    public static function clearCancel(ChatSession $session): void
+    {
+        Cache::forget(self::cancelKey($session->id));
+    }
+
+    public static function cancelKey(int $chatSessionId): string
+    {
+        return "agent-turn:cancelled:{$chatSessionId}";
     }
 
     /**

@@ -22,7 +22,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // The AI assistant: agent chat on StartAgentTurn + policies. /chat stays as an alias.
     Volt::route('agent', 'agent.chat')->name('agent.chat');
-    Volt::route('artex', 'artex.console')->name('artex.console');
     Route::redirect('chat', '/agent')->name('chat.index');
     Route::redirect('chat/{record}', '/agent');
 });
