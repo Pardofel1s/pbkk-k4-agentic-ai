@@ -61,7 +61,7 @@ Satu sesi terhubung ke satu target dan bisa berisi beberapa scan, termasuk uji u
 
 ### Tahap 1: dua peran, Client langsung scan
 
-- [x] **1.1 Selesai di branch lokal `feat/be1-client-roles`, belum di-push atau di-merge.** Role lama dipindahkan ke Client, Client mendapat scan dan agent untuk target miliknya, dan akses lintas akun dibatasi. Di Docker (PHP 8.4): build frontend lulus, 252 tes lulus, `pint --test` lulus (178 file). Upgrade dari database `main` sudah dites di SQLite (lihat Upgrade tugas 1.1). Belum dicek manual di browser atau aplikasi Windows. (BE-1, menyentuh file FE dan BE-2)
+- [x] **1.1 Selesai di branch `feat/be1-client-roles`, menunggu review dan merge.** Role lama dipindahkan ke Client, Client mendapat scan dan agent untuk target miliknya, dan akses lintas akun dibatasi. Di Docker (PHP 8.4): build frontend lulus, 252 tes lulus, `pint --test` lulus (178 file). Upgrade dari database `main` sudah dites di SQLite (lihat Upgrade tugas 1.1). QA sudah memeriksa ulang di Docker: akses antar Client, batas Admin, dan upgrade aman. Belum dicek manual di browser atau aplikasi Windows. (BE-1, menyentuh file FE dan BE-2)
 - [ ] 1.2 Hapus verifikasi target; host di luar whitelist ditolak saat target dibuat dan saat scan. (BE-1, FE)
 - [ ] 1.3 Uji ulang hanya menutup temuan kalau tool pemeriksanya berhasil jalan. (BE-2)
 - [ ] 1.4 Sertifikat terbit otomatis untuk Client kalau syaratnya terpenuhi. (BE-1, FE)
@@ -72,7 +72,7 @@ Tahap ini selesai kalau Client bisa dari URL sampai sertifikat tanpa Admin, dan 
 
 - [ ] 2.1 Pasang Filament 4 di `/admin` dengan login terpisah. Cek build desktop setelahnya. (BE-1, FE)
 - [ ] 2.2 Pindahkan katalog tool dan whitelist ke portal Admin. (FE)
-- [ ] 2.3 Analytics: total pengguna, target, scan, temuan terbuka; scan per hari; temuan per tingkat bahaya; pemakaian dan kegagalan tool. Hanya angka gabungan, tanpa isi chat Client. (BE-1, FE)
+- [ ] 2.3 Analytics: total pengguna, target, scan, temuan terbuka; scan per hari; temuan per tingkat bahaya; pemakaian dan kegagalan tool. Hanya angka gabungan, tanpa isi chat Client. Cabut izin `chat.view-any` dari Admin beserta tes dan `docs/rbac.md`. (BE-1, FE)
 
 ### Tahap 3: satu sesi ala ARTEX
 
@@ -185,10 +185,11 @@ Kabari pemiliknya sebelum push kalau file mereka ikut berubah.
 ## 6. Yang perlu diwaspadai
 
 - **Katalog tool menampilkan jumlah pemakaian gabungan semua akun** ke Client. Hanya angka, tanpa isi. Rapikan saat katalog pindah ke portal Admin (2.2).
+- **Admin masih bisa membaca isi chat Client** lewat izin `chat.view-any`. Sudah begitu sejak `main`, dan bertentangan dengan rancangan. Dicabut di 2.3.
 - **Halaman `/agent` tanpa target terverifikasi** menghasilkan 404 saat pesan dikirim, bukan pesan yang jelas. Sudah begitu sebelum 1.1.
 - **Upgrade dari database `main` yang sudah berisi data** sudah dicoba di Docker dengan SQLite dan data buatan: database dibuat kode `main` (33db897), lalu `migrate` dan `RolesAndAdminSeeder` dua kali. Data utuh, profil bawaan tetap 4, dan re-test scan lama masuk antrean. Belum dicoba: MySQL, database asli tim, dan aplikasi Windows. Cadangkan database sebelum upgrade.
 - **Uji ulang bisa salah lulus.** `RunScan::closeFixedFindings` menganggap temuan sudah diperbaiki walaupun tool-nya gagal atau dimatikan. Diperbaiki di 1.3, wajib sebelum 1.4.
-- **PR #24 masih memakai role lama** dan menampilkan semua target `verified`. Perlu disesuaikan setelah 1.1 masuk.
+- **PR #24 masih memakai role lama** dan menampilkan semua target `verified`. Perlu disesuaikan setelah 1.1 masuk. Setelah 1.1 di-merge, PR #24 konflik di `README.md` dan `layout/navigation.blade.php`.
 - **Tombol Batalkan di PR #24** bisa tertimpa kalau ditekan saat AI masih menyusun rencana. Ditemukan dari membaca kode, belum dicoba langsung.
 - **PR #24 bisa bentrok** dengan pekerjaan chat W12 yang masih di branch terpisah, menurut catatan PR-nya.
 - **Aplikasi desktop belum pernah dikonfirmasi jalan** dari hasil build Windows. Ini risiko terbesar untuk UAS.
