@@ -44,8 +44,8 @@ class RunScan implements ShouldQueue
 
         $user = User::query()->find($this->userId);
 
-        // Checked again: the target may have been rejected or the analyst removed since it was queued.
-        if ($user === null || $user->cannot('create', [Scan::class, $scan->target])) {
+        // Ownership or permissions may have changed since the scan was queued.
+        if ($user === null || $user->cannot('create', [Scan::class, $scan->target]) || ! $scan->scanProfile->isVisibleTo($user)) {
             $scan->update(['status' => Scan::FAILED, 'finished_at' => now()]);
 
             return;

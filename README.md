@@ -1,5 +1,7 @@
 # Jejaksa — PBKK Kelompok 4
 
+[Handoff proyek dan panduan tim](docs/handoff.md)
+
 Final project PBKK (Pemrograman Berbasis Kerangka Kerja) TC ITS. Aplikasi asisten AI yang bisa memanggil *tools* secara otonom, dikemas sebagai aplikasi desktop dengan NativePHP.
 
 Produk: **Jejaksa — Setiap celah, jelas jejaknya.** Fokus pengujian keamanan web/DAST, dengan identitas Midnight–Teal dan logo J Trace.
@@ -14,15 +16,15 @@ Semua halaman workspace sudah memakai **data dan aksi nyata** (database + policy
 | Ringkasan | Statistik target, scan aktif, temuan terbuka, laporan; admin melihat target yang menunggu verifikasi. |
 | Target | Client mendaftarkan target (status `pending`) beserta aturan scope domain *include/exclude* dan akun uji (password terenkripsi). Admin memverifikasi/menolak; target `verified` dikunci untuk client. |
 | Pemindaian | Wizard 4 langkah → `StartScan` → job `RunScan` di queue menjalankan tool sesuai profil scan ke target sungguhan. Progres diperbarui otomatis, bisa dibatalkan, di-re-test, dan dilihat jejak tool-nya (argumen + output). |
-| Temuan | Dibuat otomatis dari output tool (CWE + kategori OWASP). Analyst mengubah status `open`/`confirmed`/`false_positive`; status `fixed` hanya diberikan re-test yang tidak lagi menemukan celah. Diskusi lewat komentar. |
+| Temuan | Dibuat otomatis dari output tool (CWE + kategori OWASP). Pemilik meninjau status `open`/`confirmed`/`false_positive`; status `fixed` hanya diberikan re-test yang tidak lagi menemukan celah. Diskusi lewat komentar. |
 | Laporan | Setiap versi disimpan sebagai snapshot HTML (bisa diunduh/dicetak ke PDF). Tombol **Analisis AI** meminta LLM merangkum prioritas perbaikan dan menyimpannya sebagai komentar laporan. |
 | Sertifikat | Admin menerbitkan "Sertifikat Lulus Uji Penetrasi" untuk re-test selesai tanpa temuan `open`/`confirmed`. |
 | Asisten AI (`/agent`) | Agent tool-calling live; `/chat` lama dialihkan ke sini. |
-| Profil scan, katalog tool, jenis kerentanan, pengguna, pengaturan | Analyst membuat profil scan; admin mengaktifkan/menonaktifkan tool dan mendaftarkan analyst; pengaturan menampilkan status layanan dari konfigurasi server (tanpa menampilkan key). |
+| Profil scan, katalog tool, jenis kerentanan, pengguna, pengaturan | Client membuat profil pribadi; Admin mengelola tool dan daftar izin host; pengaturan menampilkan status layanan dari konfigurasi server (tanpa menampilkan key). |
 
-Menu menyesuaikan permission role (client tidak melihat scan wizard, agent, profil, dan tool). Akses ke data orang lain menghasilkan 403/404.
+Menu menyesuaikan izin. Client bisa membuka katalog tool, profil, dan hasil pengujian miliknya. Akses lintas akun menghasilkan 403/404.
 
-Titik implementasi: `resources/views/livewire/pages/workspace.blade.php` (komponen Volt), `resources/views/jejaksa/`, `app/Actions/` (`StartScan`, `GenerateReport`, `AnalyzeReport`, `CreateTarget`, `VerifyTarget`, `IssueCertificate`, `RegisterAnalyst`), `app/Jobs/RunScan.php`, `app/Services/Scan/FindingRules.php`. Test: `tests/Feature/JejaksaWorkspaceTest.php`, `tests/Feature/Scans/ScanEngineTest.php`.
+Titik implementasi: `resources/views/livewire/pages/workspace.blade.php` (komponen Volt), `resources/views/jejaksa/`, `app/Actions/` (`StartScan`, `GenerateReport`, `AnalyzeReport`, `CreateTarget`, `VerifyTarget`, `IssueCertificate`), `app/Jobs/RunScan.php`, `app/Services/Scan/FindingRules.php`. Test: `tests/Feature/JejaksaWorkspaceTest.php`, `tests/Feature/Scans/ScanEngineTest.php`.
 
 Tipografi Plus Jakarta Sans variable disertakan lokal melalui Vite; lisensi ada di `public/fonts/plus-jakarta-sans/OFL.txt`. Window NativePHP dikonfigurasi menjadi **Jejaksa**, 1440×900 (minimum 1024×768). Pengujian binary Windows masih diperlukan.
 
@@ -30,7 +32,7 @@ Tipografi Plus Jakarta Sans variable disertakan lokal melalui Vite; lisensi ada 
 
 ```mermaid
 flowchart TD
-    Wizard["Wizard scan (analyst)"] --> Start["StartScan: policy + target verified"]
+    Wizard["Wizard scan (pemilik dengan izin)"] --> Start["StartScan: policy + target verified"]
     Start --> Job["Job RunScan (queue)"]
     Job --> Exec["ToolExecutor: tool di profil scan"]
     Exec --> Scope["TargetScope: host, port, include/exclude"]
@@ -52,7 +54,7 @@ Setiap tool dipetakan ke satu atau lebih kasus uji **OWASP Web Security Testing 
 | `check_cors` | WSTG-CLNT-07 | `Access-Control-Allow-Origin` memantulkan origin asing atau `null`, dengan/tanpa `Allow-Credentials` (CWE-942) |
 | `check_info_disclosure` | WSTG-INFO-02, ERRH-01/02 | Header `Server`/`X-Powered-By`/dll. yang menyebut versi (CWE-200); stack trace, pesan SQL, atau halaman debug di halaman dan path yang tidak ada (CWE-209) |
 | `check_tls` | WSTG-CRYP-01 | Protokol SSL/TLS 1.0/1.1 (CWE-326), sertifikat kedaluwarsa (CWE-298), self-signed (CWE-295), nama host tidak cocok (CWE-297). Hanya target HTTPS |
-| `scan_open_ports` | WSTG-INFO-02, NIST SP 800-115 §4 | Tidak menghasilkan temuan otomatis (butuh `nmap` di server; dinilai analyst/AI) |
+| `scan_open_ports` | WSTG-INFO-02, NIST SP 800-115 §4 | Tidak menghasilkan temuan otomatis (butuh `nmap` di server; ditinjau pemilik/AI) |
 
 Seeder membuat empat profil scan: **Baseline Web** (header + cookie), **Web Lengkap** (semua tool web), **Konfigurasi Server** (file sensitif, CORS, kebocoran info, TLS), dan **Port Discovery** (nmap). Contoh hasil nyata (24 Nov 2026): `check_info_disclosure` ke `http://localhost:8000` menemukan `X-Powered-By: PHP/8.4.14`; SchemaCrypt dan Cloudflare Tunnel App lolos keempat tool baru (TLS 1.3, sertifikat valid, tidak ada file atau CORS yang terbuka).
 
@@ -197,7 +199,7 @@ Prinsipnya: LLM boleh salah *bicara*, tetapi tidak boleh salah *berbuat*. Batas 
 
 | Lapisan | Dibatasi | Di mana |
 |---|---|---|
-| Siapa | Hanya analyst (`chat.use`, `scans.run`) pada target `verified`; dicek ulang di job | `StartAgentTurn`, `StartScan`, `ScanPolicy`, `RunAgentTurn`, `RunScan` |
+| Siapa | Pemilik target `verified` dengan izin `scans.run`; agent memerlukan `chat.use` dan sesi milik sendiri. Dicek ulang di job. | `StartAgentTurn`, `StartScan`, `ScanPolicy`, `RunAgentTurn`, `RunScan` |
 | Alat apa | Hanya tool terdaftar dan aktif di katalog | `config/llm.php` (`tools`), `ToolExecutor` |
 | Ke mana | Skema http/https, port sama dengan target, host cocok persis dengan entri aktif di `allowed_hosts`, host target atau aturan *include*. Aturan *exclude* selalu menang dan redirect juga dicek. Daftar kosong menolak semua host. | `TargetScope` |
 | Berapa banyak | Maks. 5 langkah dan 420 detik per giliran agent, 120 detik per tool, satu giliran per sesi, prompt maks. 4000/1000 karakter | `config/llm.php`, `AgentLoop`, `StartAgentTurn`, `ChatAiRequest` |
@@ -237,7 +239,7 @@ php artisan test --compact tests/Feature/Api --stop-on-failure
 
 Cakupan meliputi pemilihan provider, fallback, autentikasi key provider, system prompt, streaming, penggunaan token, login/logout Sanctum, HTTP 401/422/502, format resource, serta penyimpanan log. `Http::fake()` digunakan untuk request LLM; hasil ini tidak membuktikan koneksi ke provider asli.
 
-Pengujian seluruh suite lokal terbaru berhasil: **225 passed, 916 assertions** (termasuk workspace, mesin scan, agent, RBAC, API, dan tool). CI GitHub Actions menjalankan suite yang sama.
+Pengujian seluruh suite lokal terbaru berhasil: **252 passed, 1013 assertions** (termasuk workspace, mesin scan, agent, RBAC, API, dan tool). CI GitHub Actions menjalankan suite yang sama.
 
 ```bash
 npm ci
@@ -304,8 +306,7 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
    | Akun | Email | Password | Untuk |
    |---|---|---|---|
    | Admin | `ADMIN_EMAIL` (default `admin@example.com`) | `ADMIN_PASSWORD` di `.env` | Verifikasi target, sertifikat, pengguna, tool |
-   | Analyst | `analyst@example.com` | `password` | Scan, agent AI, review temuan, laporan |
-   | Client | `client@example.com` | `password` | Pemilik target; baca hasil dan berkomentar |
+   | Client | `client@example.com` | `password` | Target, scan, agent AI, profil, review temuan, laporan, komentar (hanya data miliknya) |
 
 4. Untuk integrasi LLM, isi `LLM_API_KEY` di `.env` — **tanya langsung ke Kamal ([@Pardofel1s](https://github.com/Pardofel1s))** lewat chat pribadi. Jangan di-commit dan jangan ditempel di grup/issue/PR. Pengaturan Ollama lokal memakai variabel `OLLAMA_*`. Untuk Senopati langsung, atur `OLLAMA_ENABLED=false`. Tanpa key, workspace dan scan tetap jalan; yang butuh key hanya `/agent`, `/api/chat-ai`, dan Analisis AI.
 5. Jalankan:
@@ -319,13 +320,13 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
 
 **Scan dan agent berjalan di queue.** Kalau tidak memakai `composer run dev`, jalankan dua terminal: `php artisan serve` dan `php artisan queue:work`. Tanpa worker, scan tertahan di status *Antrean* dan agent tidak pernah menjawab.
 
-Alur demo singkat: login analyst → **Pemindaian baru** → pilih `Jejaksa Local` + profil *Web Lengkap* → lihat temuan → **Buat laporan** → **Analisis AI**; lalu buka `/agent` dan minta "Periksa header keamanan HTTP dan flag cookie pada target ini". Login sebagai client untuk menunjukkan akses baca + komentar.
+Alur demo singkat: login client → **Pemindaian baru** → pilih `Jejaksa Local` + profil *Web Lengkap* → lihat temuan → **Buat laporan** → **Analisis AI**; lalu buka `/agent` dan minta "Periksa header keamanan HTTP dan flag cookie pada target ini". Target baru milik client harus diverifikasi Admin dulu, dan host-nya harus aktif di whitelist (Katalog tool).
 
 Jika muncul `Vite manifest not found`, jalankan `npm ci` lalu `npm run build` dari folder yang berisi `artisan` dan `package.json`. Kode FE berada di `resources/`; hasil build dibuat di `public/build/`.
 
 Untuk pengujian backend pada mesin yang gagal mengunduh runtime NativePHP, manifest salinan `composer.api-test.json` dapat dipakai sementara untuk memasang dependency tanpa `nativephp/desktop`. Manifest utama tetap mempertahankan NativePHP. Mode pengujian tersebut tidak memvalidasi desktop. Simpan manifest sementara, installer perbaikan, payload `_api-repair`, dan `backup-api-*` di luar commit.
 
-Mencoba API chat (login, token, `POST /api/chat-ai`): lihat [`docs/api-chat-ai.md`](docs/api-chat-ai.md). Setelah `php artisan db:seed`, akun dev `analyst@example.com` / `password` bisa dipakai untuk login lewat `POST /api/login`.
+Mencoba API chat (login, token, `POST /api/chat-ai`): lihat [`docs/api-chat-ai.md`](docs/api-chat-ai.md). Setelah `php artisan db:seed`, akun dev `client@example.com` / `password` bisa dipakai untuk login lewat `POST /api/login`.
 
 > Path folder yang mengandung apostrof (mis. `Adinata's`) **dan** folder berawalan angka (mis. `5th Semester`) bikin Pest error `InvalidTestClassName`. Clone ke path biasa saja.
 
@@ -353,21 +354,21 @@ DB_DATABASE=jejaksa_w12
 DB_USERNAME=jejaksa
 DB_PASSWORD=
 JEJAKSA_DEMO=true
-DEMO_ANALYST_PASSWORD=
+DEMO_CLIENT_PASSWORD=
 ADMIN_PASSWORD=
 OLLAMA_ENABLED=false
 LLM_MODEL=qwen3.5:35b
 LLM_API_KEY=
 ```
 
-Isi password database, admin dan analyst, serta key dan URL Senopati milik tim. Lalu jalankan:
+Isi password database, Admin dan Client demo, serta key dan URL Senopati milik tim. Lalu jalankan:
 
 ```bash
 php artisan config:clear
 php artisan migrate --seed --seeder=PresentationDemoSeeder
 ```
 
-Jalankan server web, Vite, dan queue worker sesuai panduan setup. Login sebagai `analyst-demo@example.test` dengan `DEMO_ANALYST_PASSWORD`, baik lewat Breeze untuk W12 maupun lewat `POST /api/login` untuk W11. Seeder boleh dijalankan ulang dan tidak menggandakan data contoh. Sesi **Contoh W12 (data seed)** berisi percakapan contoh untuk memperagakan riwayat.
+Jalankan server web, Vite, dan queue worker sesuai panduan setup. Login sebagai `client-demo@example.test` dengan `DEMO_CLIENT_PASSWORD`, baik lewat Breeze untuk W12 maupun lewat `POST /api/login` untuk W11. Seeder boleh dijalankan ulang dan tidak menggandakan data contoh. Sesi **Contoh W12 (data seed)** berisi percakapan contoh untuk memperagakan riwayat.
 
 Di `/agent`, pilih model lalu klik **Sesi baru**. Pilihannya Qwen 3.5 35B (default), Qwen 3.5 9B, dan Qwen 3 14B. Pilihan tersimpan per sesi. Gunakan sesi baru untuk memperagakan balasan Senopati langsung, lalu pindah dan buka kembali sesi untuk menunjukkan riwayat MySQL. Mode presentasi tersedia di lingkungan lokal dan menjalankan chat tanpa tool pemindaian. Setup desktop tetap memakai SQLite secara bawaan.
 
@@ -482,7 +483,7 @@ Rubrik UAS: demo **wajib** dari binary NativePHP (bukan browser), prompt → fun
 
 ## RBAC
 
-Role `admin` (seed saja), `analyst` (didaftarkan admin), `client` (register publik). Alur: client daftar target → admin verifikasi → analyst scan. Kode mengecek **permission**, kepemilikan dicek **Policy**. Detail lengkap, matriks permission, dan pembagian tugas: [`docs/rbac.md`](docs/rbac.md).
+Role `admin` (seeder) dan `client` (daftar publik). Client mendaftarkan target, lalu Admin memverifikasi. Client mengakses hasil miliknya. Kode mengecek **permission**, kepemilikan dicek **Policy**. Detail lengkap, matriks permission, dan pembagian tugas: [`docs/rbac.md`](docs/rbac.md).
 
 ## AI coding assistant
 
@@ -512,6 +513,7 @@ erDiagram
     targets ||--o{ target_test_accounts : has
     targets ||--o{ scans : has
     target_test_accounts |o--o{ scans : "logs in as"
+    users |o--o{ scan_profiles : owns
     scan_profiles ||--o{ scans : configures
     scans |o--o{ scans : "retest of"
     scans ||--o{ findings : finds
@@ -601,6 +603,8 @@ erDiagram
     }
     scan_profiles {
         bigint id PK
+        bigint user_id FK "nullable; pemilik profil"
+        boolean is_builtin
         string nama
         string tipe
         longtext deskripsi "nullable"
@@ -663,5 +667,5 @@ erDiagram
 Semua tabel juga punya `created_at`/`updated_at`.
 
 - **Polymorphic (A+):** `tool_calls.loggable` = subjek yang dikenai tool, saat ini `Target` atau `Finding` (`morphMany('loggable')`). `comments.commentable` = `Finding` atau `Report`; karena tidak bisa diberi FK, komentar yatim dibersihkan `Comment::pruneOrphans()` setiap kali user/target/scan/finding/report dihapus.
-- **onDelete:** relasi kepemilikan `cascade` (user → chat/target → scan → finding/report/certificate, message → tool call). Tabel lookup (`tools`, `scan_profiles`, `vulnerability_types`) `restrict`. `scan_id`, `target_test_account_id`, `retest_of_id` → `set null`.
-- **Bebas N+1:** `ChatSessionController@show` memuat `chatMessages.toolCalls.tool` + `chatMessages.toolCalls.loggable` sekaligus; `Model::preventLazyLoading()` aktif di luar production, dan `tests/Feature/Database/SchemaTest.php` memastikan jumlah query konstan. Screenshot Debugbar: `php artisan migrate:fresh --seed`, login `analyst@example.com` / `password`, buka `/chat-sessions/1`.
+- **onDelete:** relasi kepemilikan `cascade` (user → chat/target → scan → finding/report/certificate, message → tool call). Tabel lookup (`tools`, `scan_profiles`, `vulnerability_types`) `restrict`. `scan_id`, `target_test_account_id`, `retest_of_id` dan `scan_profiles.user_id` → `set null`.
+- **Bebas N+1:** `ChatSessionController@show` memuat `chatMessages.toolCalls.tool` + `chatMessages.toolCalls.loggable` sekaligus; `Model::preventLazyLoading()` aktif di luar production, dan `tests/Feature/Database/SchemaTest.php` memastikan jumlah query konstan. Screenshot Debugbar: `php artisan migrate:fresh --seed`, login `client@example.com` / `password`, buka `/chat-sessions/{id}` untuk sesi milik akun itu (misalnya dari seeder presentasi).

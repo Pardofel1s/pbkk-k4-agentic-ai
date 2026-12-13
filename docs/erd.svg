@@ -9,4 +9,13 @@
 <text x="12" y="97">boolean</text><text x="104" y="97">is_active</text>
 <text x="12" y="121">timestamp</text><text x="104" y="121">created_at</text>
 <text x="12" y="145">timestamp</text><text x="104" y="145">updated_at</text>
+</g><g id="ownership-scan-profiles" transform="translate(1420 30)" font-family="Trebuchet MS, Verdana, Arial, sans-serif" font-size="15" fill="#333">
+<title>Scan profile ownership</title>
+<rect x="0" y="0" width="370" height="115" rx="3" fill="#fff" stroke="#999"/>
+<rect x="1" y="1" width="368" height="29" fill="#eee"/>
+<text x="185" y="21" text-anchor="middle" font-weight="bold">scan_profiles — kepemilikan</text>
+<path d="M0 31H370 M0 59H370 M0 87H370" fill="none" stroke="#ddd"/>
+<text x="12" y="50">user_id FK → users.id (opsional)</text>
+<text x="12" y="78">is_builtin boolean</text>
+<text x="12" y="106">Pemilik dihapus → user_id menjadi NULL</text>
 </g></svg>

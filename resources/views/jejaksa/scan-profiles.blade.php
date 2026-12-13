@@ -3,7 +3,7 @@
         <h1 class="page-title">Profil scan</h1>
         <p class="page-description">Paket tool yang konsisten untuk setiap tujuan pengujian.</p>
     </div>
-    @can('scans.run')
+    @can('profiles.create')
         <button wire:loading.attr="disabled" type="button" class="btn-primary" wire:click="$toggle('showProfileForm')"><x-jejaksa.icon name="plus" size="17" />Profil baru</button>
     @endcan
 </div>

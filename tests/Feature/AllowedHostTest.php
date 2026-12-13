@@ -49,8 +49,12 @@ it('rejects an invalid or duplicate host with a clear message', function (string
     'duplicate' => ['APP.EXAMPLE.TEST', 'Host ini sudah terdaftar.'],
 ]);
 
-it('forbids non-admins from adding hosts or changing their status', function (string $role) {
-    $this->actingAs(User::factory()->create()->assignRole($role));
+it('forbids non-admins from adding hosts or changing their status', function (?string $role) {
+    $user = User::factory()->create();
+    if ($role !== null) {
+        $user->assignRole($role);
+    }
+    $this->actingAs($user);
     $host = AllowedHost::factory()->create();
 
     Volt::test('pages.workspace', ['area' => 'tools'])
@@ -65,7 +69,7 @@ it('forbids non-admins from adding hosts or changing their status', function (st
 
     $this->assertDatabaseMissing('allowed_hosts', ['host' => 'blocked.example.test']);
     expect($host->refresh()->is_active)->toBeTrue();
-})->with(['client', 'analyst']);
+})->with(['client', null]);
 
 it('seeds normalized hosts on desktop boot without reactivating existing entries', function () {
     config()->set('llm.allowed_hosts', [' APP.EXAMPLE.TEST ', 'app.example.test', '*.example.test']);

@@ -94,7 +94,7 @@ class FindingRules
 
     /**
      * Findings in a tool's output. scan_open_ports raises none: an open port is
-     * only a risk in context, so it is left to the analyst and the AI analysis.
+     * only a risk in context, so it is left to the reviewer and the AI analysis.
      *
      * @return list<array{type: string, url: string, parameter: ?string, proof: string}>
      */

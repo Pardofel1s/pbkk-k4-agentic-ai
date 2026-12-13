@@ -65,11 +65,11 @@ beforeEach(function () {
     AllowedHost::factory()->create(['host' => 'example.test']);
     AllowedHost::factory()->create(['host' => 'other.test']);
 
-    $this->analyst = User::factory()->create()->assignRole('analyst');
-    $this->target = Target::factory()->create(['base_url' => 'https://example.test', 'status_verifikasi' => Target::VERIFIED]);
-    $this->session = ChatSession::factory()->for($this->analyst)->create();
+    $this->client = User::factory()->create()->assignRole('client');
+    $this->target = Target::factory()->for($this->client)->create(['base_url' => 'https://example.test', 'status_verifikasi' => Target::VERIFIED]);
+    $this->session = ChatSession::factory()->for($this->client)->create();
     $this->session->chatMessages()->create(['role' => 'user', 'isi' => 'Cek header keamanan example.test']);
-    $this->context = new ToolContext($this->analyst, $this->target);
+    $this->context = new ToolContext($this->client, $this->target);
     $this->loop = app(AgentLoop::class);
 });
 
@@ -101,7 +101,7 @@ it('runs the requested tool, logs it and sends the result back to the LLM', func
         'example.test*' => Http::response('ok', 200, ['X-Frame-Options' => 'DENY']),
     ]);
 
-    $reply = $this->loop->run($this->session, new ToolContext($this->analyst, $this->target, $scan));
+    $reply = $this->loop->run($this->session, new ToolContext($this->client, $this->target, $scan));
 
     expect($reply->isi)->toBe('CSP belum dipasang.')
         ->and($this->session->chatMessages()->pluck('role')->all())->toBe(['user', 'assistant', 'assistant']);

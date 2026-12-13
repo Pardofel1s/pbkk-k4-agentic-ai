@@ -25,7 +25,7 @@ class Finding extends Model
 
     public const FIXED = 'fixed';
 
-    /** Statuses an analyst can pick when reviewing; fixed is set by a passing re-test. */
+    /** Statuses the owner can pick when reviewing; fixed is set by a passing re-test. */
     public const REVIEW_STATUSES = [self::OPEN, self::CONFIRMED, self::FALSE_POSITIVE, self::FIXED];
 
     /**

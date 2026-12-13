@@ -54,7 +54,7 @@
                 <section class="panel">
                     <div class="panel-heading">
                         <h2 class="text-sm font-semibold">Bukti (output tool)</h2>
-                        @can('targets.view-any')<a class="text-link" href="{{ route('executions.show', $item->scan) }}" wire:navigate>Jejak tool ↗</a>@endcan
+                        @can('view', $item->scan)<a class="text-link" href="{{ route('executions.show', $item->scan) }}" wire:navigate>Jejak tool ↗</a>@endcan
                     </div>
                     <pre class="p-6 text-teal-100">{{ $item->proof }}</pre>
                 </section>
@@ -83,7 +83,11 @@
                 </form>
             @endcan
             @if(in_array($item->status, ['open', 'confirmed'], true) && auth()->user()->can('create', [App\Models\Scan::class, $item->scan->target]))
-                <button type="button" class="btn-secondary w-full" wire:click="retestFinding" wire:loading.attr="disabled"><x-jejaksa.icon name="scan" size="16" />Re-test scan sumber</button>
+                @if($item->scan->scanProfile->isVisibleTo(auth()->user()))
+                    <button type="button" class="btn-secondary w-full" wire:click="retestFinding" wire:loading.attr="disabled"><x-jejaksa.icon name="scan" size="16" />Re-test scan sumber</button>
+                @else
+                    <div class="info-box">{{ App\Models\ScanProfile::NOT_REUSABLE }}</div>
+                @endif
             @endif
         </aside>
     </div>

@@ -1,6 +1,6 @@
 # Desain RBAC (Spatie Laravel Permission)
 
-Status: **backend sudah diimplementasi** (BE-1, `feat/be1-rbac`). Halaman per role dikerjakan FE — lihat [Cara pakai untuk FE / BE-2](#cara-pakai-untuk-fe--be-2).
+Dokumen ini mencatat izin yang berlaku. Rancangan portal dan progres tim ada di [handoff proyek](handoff.md).
 
 > Jangan tertukar: *nasabah / mitra / admin* di [`rancangan.md`](rancangan.md) adalah user **aplikasi target PT XXX**. Mereka disimpan sebagai akun uji di `target_test_accounts.label_role`, **bukan** role Spatie. RBAC di dokumen ini mengatur siapa yang memakai **aplikasi DAST kita**.
 
@@ -9,13 +9,12 @@ Status: **backend sudah diimplementasi** (BE-1, `feat/be1-rbac`). Halaman per ro
 | Role | Siapa | Cara akun dibuat |
 |---|---|---|
 | `admin` | Pengelola vendor DAST | **Hanya** `RolesAndAdminSeeder` (kredensial dari `.env`). Tidak ada UI untuk membuat/menaikkan admin. |
-| `analyst` | Security analyst / ethical hacker vendor | Didaftarkan oleh admin (halaman kelola user). |
 | `client` | Perwakilan klien (mis. PT XXX) | Register publik Breeze → otomatis `client`. |
 
 ## Alur target
 
 ```
-client daftar target (pending) ──> admin verifikasi (verified / rejected) ──> analyst scan + chat agent
+client daftar target (pending) ──> admin verifikasi (verified / rejected)
 admin buat target sendiri (dummy demo / riset) ──> langsung verified
 ```
 
@@ -27,32 +26,32 @@ admin buat target sendiri (dummy demo / riset) ──> langsung verified
 
 Kode **hanya mengecek permission** (`can('scans.run')`, middleware `can:`), tidak pernah nama role. Ganti hak akses = ubah seeder, bukan kode.
 
-| Permission | admin | analyst | client |
-|---|:-:|:-:|:-:|
-| `users.manage` — daftarkan analyst, hapus user (bukan diri sendiri) | ✓ | | |
-| `targets.create` | ✓ (langsung verified) | | ✓ (pending) |
-| `targets.verify` | ✓ | | |
-| `targets.view-any` — lihat semua target | ✓ | ✓ | |
-| `scans.run` | | ✓ | |
-| `chat.use` — chat dengan agent AI | | ✓ | |
-| `chat.view-any` — audit semua chat session (read-only) | ✓ | | |
-| `findings.manage` — ubah status temuan | | ✓ | |
-| `reports.view` | ✓ | ✓ | ✓ milik sendiri |
-| `certificates.issue` | ✓ | | |
-| `comments.create` | | ✓ | ✓ milik sendiri |
+| Permission | Admin | Client |
+|---|:-:|:-:|
+| `users.manage`: kelola pengguna, katalog tool dan whitelist | ✓ | |
+| `targets.create` | ✓ langsung verified | ✓ pending |
+| `targets.verify`, `targets.view-any` | ✓ | |
+| `scans.run`: scan ke target terverifikasi | | ✓ milik sendiri |
+| `chat.use`: agent `/agent` dan API chat | | ✓ milik sendiri |
+| `chat.view-any`: baca riwayat sesi untuk audit | ✓ | |
+| `findings.manage`, `reports.generate`, `profiles.create` | | ✓ milik sendiri |
+| `reports.view` | ✓ | ✓ milik sendiri |
+| `certificates.issue` | ✓ | |
+| `comments.create` | | ✓ milik sendiri |
 
 *Separation of duties:* admin memverifikasi izin tapi tidak ikut menjalankan scan/chat.
 
-## Akses client (read-only + komentar)
+## Akses Client
 
 | Data | client |
 |---|---|
 | Target, scope rules, akun uji miliknya | lihat (edit/hapus hanya saat belum verified) |
-| Scan: status & progres | lihat (real-time, polling Livewire) |
-| Findings | lihat, tidak bisa ubah |
-| Reports & certificates | lihat & unduh |
+| Scan miliknya | jalankan, batalkan, re-test (target terverifikasi); lihat status, progres, aktivitas tool dan detail eksekusi |
+| Temuan miliknya | lihat dan tinjau status |
+| Laporan dan sertifikat | buat laporan dari scan miliknya yang selesai, lihat dan unduh hasil miliknya |
 | Komentar di finding / report miliknya | tulis & hapus komentar sendiri |
-| Chat session & tool call | ✗ (catatan kerja internal vendor) |
+| Sesi chat | buat, kirim pesan, lihat riwayat miliknya |
+| Profil scan | buat profil pribadi. Lihat profil bawaan dan profil miliknya |
 
 ## Kepemilikan → Policy
 
@@ -63,7 +62,7 @@ Finding / Report / Certificate ──> Scan ──> Target ──> user_id === $
 Comment ──> commentable (Finding | Report) ──> ... ──> Target
 ```
 
-Policy: `TargetPolicy`, `ScanPolicy`, `FindingPolicy`, `ReportPolicy`, `CertificatePolicy`, `CommentPolicy`, `ChatSessionPolicy`. Akses ke data milik orang lain → 403/404 (menutup IDOR).
+Policy: `TargetPolicy`, `ScanPolicy`, `FindingPolicy`, `ReportPolicy`, `CertificatePolicy`, `CommentPolicy`, `ChatSessionPolicy`. Akses ke data milik orang lain → 403/404. Profil memakai `ScanProfile::visibleTo()`. Job scan mengecek ulang akses target dan profil sebelum bekerja.
 
 ## Perubahan skema: `comments` (polymorphic)
 
@@ -74,11 +73,12 @@ comments: id, user_id (FK cascade), commentable_type, commentable_id, isi (text)
 - `morphs('commentable')`; `Finding` dan `Report` punya `comments()` (`morphMany`), `User` punya `comments()`.
 - Tidak ada edit komentar (thread = catatan audit). Hapus hanya komentar sendiri.
 - `commentable_id` tidak bisa diberi FK → komentar dibersihkan di level model saat `Finding` / `Report` dihapus, termasuk saat terhapus berantai dari `Target` / `Scan` (cascade database tidak memicu event model). Wajib ada test-nya.
-- Tabel lain tidak berubah. **ERD (Mermaid di README + gambar Redgate untuk slide) perlu ditambah `comments`.**
+- `scan_profiles.user_id` menandai profil pribadi. `is_builtin` menandai profil bawaan. Saat upgrade, 4 profil bawaan lama diakui sebagai bawaan. Profil lama buatan sendiri disimpan tanpa pemilik dan dikeluarkan dari pilihan; pemilik target hanya bisa melihatnya lewat scan miliknya.
 
 ## Seeder & admin di aplikasi desktop
 
 - `RolesAndAdminSeeder` menyiapkan role, permission, 1 admin, dan memanggil `AllowedHostSeeder`. Seeder host mengimpor nilai awal `LLM_TOOL_ALLOWED_HOSTS` melalui `firstOrCreate`, sehingga host yang sudah dinonaktifkan tetap nonaktif.
+- Seeder tersebut memindahkan akun role Analyst lama ke Client dan menghapus role lama. Seeder yang sama juga menyiapkan profil bawaan.
 - `DatabaseSeeder` — memanggil `RolesAndAdminSeeder`, lalu data dummy (development saja).
 - Kredensial admin dari `.env`: `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Kalau `ADMIN_PASSWORD` kosong, seeder gagal dengan pesan jelas (tidak ada password default di kode).
 - `.exe` NativePHP: migration jalan otomatis, seeder **tidak** → `NativeAppServiceProvider::boot()` memanggil `RolesAndAdminSeeder` setiap app menyala. Isi `ADMIN_*` di `.env` sebelum `php artisan native:build`.
@@ -90,15 +90,15 @@ comments: id, user_id (FK cascade), commentable_type, commentable_id, isi (text)
 - [x] Migration + model + factory `Comment`
 - [x] `RolesAndAdminSeeder`, `HasRoles` di `User`, `ADMIN_EMAIL` / `ADMIN_PASSWORD` di `.env.example`
 - [x] Policy di atas (auto-discovery Laravel, tanpa registrasi manual) + `UserPolicy`
-- [x] Action class: `CreateTarget` (admin → verified, client → pending), `VerifyTarget`, `RegisterAnalyst`
+- [x] Action class: `CreateTarget` (admin → verified, client → pending), `VerifyTarget`
 - [x] Route + middleware `can:`
 - [x] Satu baris di area FE (minta review @shzirley): `assignRole('client')` di `livewire/pages/auth/register.blade.php`, panggil seeder di `NativeAppServiceProvider::boot()`
 - [x] Test: tiap role diizinkan/ditolak, IDOR antar client, target terkunci setelah verified, register = client, pembersihan komentar
 
 **FE (@shzirley)** — halaman Volt memanggil `$this->authorize(...)` + action class BE-1; menu disembunyikan dengan `@can`
 - [ ] Target: daftar, form (client & admin), halaman verifikasi (admin)
-- [ ] Kelola user: daftar user, form daftarkan analyst (admin)
-- [ ] Detail scan / finding / report untuk client (read-only, polling progres) + thread komentar
+- [x] Kelola user: daftar user untuk Admin
+- [x] Detail scan, temuan, dan laporan untuk pemilik, termasuk review dan komentar
 - [ ] Navigasi per role (`@can`)
 
 **BE-2 (@build-zaidana)**
@@ -106,7 +106,7 @@ comments: id, user_id (FK cascade), commentable_type, commentable_id, isi (text)
 
 ## Cara pakai untuk FE / BE-2
 
-Akun dev setelah `php artisan migrate:fresh --seed` (password `password`): `analyst@example.com`, `client@example.com`. Admin dari `ADMIN_EMAIL` / `ADMIN_PASSWORD` di `.env`.
+Akun dev setelah `php artisan migrate:fresh --seed` adalah `client@example.com` dengan password lokal `password`. Admin dari `ADMIN_EMAIL` / `ADMIN_PASSWORD` di `.env`.
 
 **Route baru** — controller biasa: `auth` + `can:` (contoh `chat-sessions.show` di `routes/web.php`). Halaman Volt full-page: `auth` di route, lalu `authorize()` di `mount()`:
 
@@ -130,14 +130,13 @@ Target::visibleTo(auth()->user())->latest()->get();
 
 // Cek sebelum aksi (403 kalau ditolak)
 $this->authorize('update', $target);               // edit target, scope rules, akun uji
-$this->authorize('create', [Scan::class, $target]); // jalankan scan (analyst + target verified)
+$this->authorize('create', [Report::class, $scan]);
 $this->authorize('create', [Comment::class, $finding]);
 
 // Aksi yang punya aturan khusus: panggil action class (validasi + otorisasi sudah di dalam)
 app(CreateTarget::class)->handle(auth()->user(), $this->only(['nama', 'base_url', 'lingkungan']));
 app(VerifyTarget::class)->handle(auth()->user(), $target, Target::VERIFIED);
 app(IssueCertificate::class)->handle(auth()->user(), $retestScan); // ValidationException['scan'] kalau syarat belum terpenuhi
-app(RegisterAnalyst::class)->handle(auth()->user(), $this->only(['name', 'email', 'password', 'password_confirmation']));
 ```
 
 **Di Blade:** `@can('targets.verify') ... @endcan`, `@can('view', $report) ... @endcan`.
@@ -145,7 +144,7 @@ app(RegisterAnalyst::class)->handle(auth()->user(), $this->only(['name', 'email'
 - `status_verifikasi` **tidak fillable** — jangan set lewat `update()` / `create()`; hanya lewat `CreateTarget` / `VerifyTarget`.
 - Komentar: `$finding->comments()->make(['isi' => $isi])->user()->associate(auth()->user())->save()` setelah `authorize('create', [Comment::class, $finding])`. Hapus: `authorize('delete', $comment)`.
 - Kepemilikan dicek lewat query (`User::ownsTarget()`, `User::ownsScan()`), jadi aman dipakai di dalam loop meski `preventLazyLoading()` aktif.
-- BE-2: sebelum agent menjalankan tool, cek `$user->can('create', [Scan::class, $target])` (analyst + target verified) di samping allowlist host.
+- BE-2: policy scan memeriksa permission, pemilik target, dan status verifikasi. Pemeriksaan host aktif tetap di `TargetScope`.
 
 ## Sertifikat
 

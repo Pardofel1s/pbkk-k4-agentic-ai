@@ -7,12 +7,22 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 
+it('forbids admin from both chat endpoints without calling the provider', function () {
+    Sanctum::actingAs(User::query()->firstWhere('email', config('auth.admin.email')));
+    Http::fake();
+
+    $this->postJson('/api/chat-ai', ['prompt' => 'Halo'])->assertForbidden();
+    $this->postJson('/api/chat-ai/stream', ['prompt' => 'Halo'])->assertForbidden();
+
+    Http::assertNothingSent();
+});
+
 beforeEach(function () {
     config()->set('llm.base_url', 'https://llm.test/v1');
     config()->set('llm.model', 'qwen3:14b');
     config()->set('llm.api_key', 'secret-key');
 
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->create()->assignRole('client');
 
     $this->completion = [
         'model' => 'qwen3:14b',
@@ -147,7 +157,7 @@ describe('chat', function () {
 
     it('keeps the exchanges of different users apart', function () {
         Http::fake(['llm.test/*' => Http::response($this->completion)]);
-        $other = User::factory()->create();
+        $other = User::factory()->create()->assignRole('client');
 
         Sanctum::actingAs($this->user);
         $this->postJson('/api/chat-ai', ['prompt' => 'Dari user satu'])->assertOk();

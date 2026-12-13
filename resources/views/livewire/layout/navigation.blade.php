@@ -23,7 +23,7 @@ new class extends Component
             @foreach([
                 'Workspace' => [['dashboard','grid','Ringkasan',true],['targets.index','target','Target',$user->can('viewAny', App\Models\Target::class)],['scans.index','scan','Pemindaian',true],['findings.index','shield','Temuan',true],['agent.chat','sparkles','Asisten AI',$user->can('create', App\Models\ChatSession::class)]],
                 'Output' => [['reports.index','file','Laporan',true],['certificates.index','award','Sertifikat',true]],
-                'Konfigurasi' => [['scan-profiles.index','settings','Profil scan',$user->can('targets.view-any')],['tools.index','tool','Katalog tool',$user->can('targets.view-any')],['vulnerability-types.index','code','Jenis kerentanan',true],['users.index','users','Pengguna & akses',true]],
+                'Konfigurasi' => [['scan-profiles.index','settings','Profil scan',true],['tools.index','tool','Katalog tool',true],['vulnerability-types.index','code','Jenis kerentanan',true],['users.index','users','Pengguna & akses',true]],
             ] as $group => $items)
                 <p class="nav-group">{{ $group }}</p>
                 @foreach(array_filter($items, fn ($item) => $item[3]) as [$route, $icon, $label])
