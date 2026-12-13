@@ -175,3 +175,57 @@ it('reports malformed streaming data', function (): void {
     expect($chunks)->toBe([]);
     Http::assertSentCount(1);
 });
+
+it('strips <think>...</think> blocks and split </think> tags from live streamed chunks', function (): void {
+    $sse = <<<'SSE'
+data: {"model":"qwen3:14b","choices":[{"delta":{"content":"<thi"},"finish_reason":null}]}
+
+data: {"model":"qwen3:14b","choices":[{"delta":{"content":"nk>Analisa internal"},"finish_reason":null}]}
+
+data: {"model":"qwen3:14b","choices":[{"delta":{"content":" dulu.</thi"},"finish_reason":null}]}
+
+data: {"model":"qwen3:14b","choices":[{"delta":{"content":"nk>\n\nPeriksa header CSP."},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+SSE;
+    Http::fake(['ollama.test/*' => Http::response($sse, 200, ['Content-Type' => 'text/event-stream'])]);
+    $chunks = [];
+
+    $reply = $this->client->stream(
+        [['role' => 'user', 'content' => 'Cek CSP']],
+        function (string $text) use (&$chunks): void {
+            $chunks[] = $text;
+        },
+    );
+
+    expect(implode('', $chunks))->toBe('Periksa header CSP.')
+        ->and(implode('', $chunks))->not->toContain('</think>')
+        ->and(implode('', $chunks))->not->toContain('Analisa internal')
+        ->and($reply->content)->toBe('Periksa header CSP.');
+});
+
+it('strips stray </think> tokens split across chunks without delaying normal text', function (): void {
+    $sse = <<<'SSE'
+data: {"model":"qwen3:14b","choices":[{"delta":{"content":"</thi"},"finish_reason":null}]}
+
+data: {"model":"qwen3:14b","choices":[{"delta":{"content":"nk>\nGunakan "},"finish_reason":null}]}
+
+data: {"model":"qwen3:14b","choices":[{"delta":{"content":"CSP ketat."},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+SSE;
+    Http::fake(['ollama.test/*' => Http::response($sse, 200, ['Content-Type' => 'text/event-stream'])]);
+    $chunks = [];
+
+    $reply = $this->client->stream(
+        [['role' => 'user', 'content' => 'Cek CSP']],
+        function (string $text) use (&$chunks): void {
+            $chunks[] = $text;
+        },
+    );
+
+    expect($chunks)->toBe(['Gunakan ', 'CSP ketat.'])
+        ->and($reply->content)->toBe('Gunakan CSP ketat.');
+});
