@@ -9,6 +9,7 @@ use App\Models\Scan;
 use App\Models\ScanProfile;
 use App\Models\Target;
 use App\Services\Agent\StartAgentTurn;
+use App\Services\Artex\SessionDualGraph;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -40,6 +41,10 @@ new #[Layout('layouts.app')] class extends Component
     public array $selectedSteps = [];
 
     public string $notice = '';
+
+    public bool $graphOpen = false;
+
+    public string $graphFilter = 'all';
 
     public function mount(): void
     {
@@ -97,11 +102,23 @@ new #[Layout('layouts.app')] class extends Component
     public function applyPreset(string $preset): void
     {
         $this->prompt = match ($preset) {
-            'surface' => 'Periksa header keamanan HTTP, flag cookie sesi, kebijakan CORS, dan potensi kebocoran informasi server pada target ini.',
-            'config' => 'Audit konfigurasi server target: cek berkas sensitif terbuka, konfigurasi TLS/sertifikat, dan kebijakan CORS.',
-            'runtime' => 'Uji proteksi runtime aplikasi: periksa token CSRF pada form, flag keamanan cookie, dan potensi reflected XSS.',
+            'surface' => '/plan Periksa header keamanan HTTP, flag cookie sesi, kebijakan CORS, dan kebocoran informasi server.',
+            'config' => '/plan Audit konfigurasi server target: berkas sensitif terbuka, konfigurasi TLS/sertifikat, dan CORS.',
+            'runtime' => '/plan Uji proteksi runtime aplikasi: token CSRF pada form, flag keamanan cookie, dan potensi reflected XSS.',
             default => $this->prompt,
         };
+    }
+
+    public function toggleGraph(): void
+    {
+        $this->graphOpen = ! $this->graphOpen;
+    }
+
+    public function setGraphFilter(string $filter): void
+    {
+        if (in_array($filter, ['all', 'asset', 'exploration'], true)) {
+            $this->graphFilter = $filter;
+        }
     }
 
     public function cancelTurn(StartAgentTurn $agent): void
@@ -119,6 +136,41 @@ new #[Layout('layouts.app')] class extends Component
         $this->notice = '';
         $session = $this->currentSession();
         abort_if($session === null, 404);
+
+        $trimmed = trim($this->prompt);
+
+        if (preg_match('/^\/(?:graf|graph)\b/i', $trimmed) === 1) {
+            $this->graphOpen = true;
+            $this->prompt = '';
+            $this->notice = 'Panel Dual-Graph (Asset & Exploration Graph) dibuka.';
+
+            return;
+        }
+
+        if (preg_match('/^\/scan\b/i', $trimmed) === 1) {
+            $this->prompt = '';
+            $this->redirectRoute('scans.create', navigate: true);
+
+            return;
+        }
+
+        if (preg_match('/^\/deny(?:\s+(.*))?$/i', $trimmed, $denyMatches) === 1) {
+            $rawPaths = trim((string) ($denyMatches[1] ?? ''));
+
+            if ($rawPaths !== '') {
+                $this->denyPathsInput = $rawPaths;
+                $parsed = $this->parsedDenyPaths();
+                $session->update(['deny_paths' => $parsed]);
+                $this->denyPathsInput = implode(', ', $session->fresh()->activeDenyPaths());
+                $this->notice = 'Daftar deny-path diperbarui: '.($this->denyPathsInput !== '' ? $this->denyPathsInput : '(kosong)').'.';
+            } else {
+                $this->notice = 'Daftar deny-path aktif: '.implode(', ', $session->activeDenyPaths()).'. Gunakan /deny /logout, /delete untuk mengubah.';
+            }
+
+            $this->prompt = '';
+
+            return;
+        }
 
         $effectiveTargetId = $this->targetId > 0 ? $this->targetId : (int) $session->target_id;
 
@@ -269,6 +321,21 @@ new #[Layout('layouts.app')] class extends Component
             $this->syncPendingSteps($session);
         }
 
+        $dualGraph = $session
+            ? app(SessionDualGraph::class)->build($session, $scans, $findings)
+            : [
+                'asset_nodes' => [],
+                'exploration_nodes' => [],
+                'edges' => [],
+                'counts' => ['asset' => 0, 'exploration' => 0, 'findings' => 0, 'edges' => 0],
+            ];
+
+        $graphNodes = match ($this->graphFilter) {
+            'asset' => $dualGraph['asset_nodes'],
+            'exploration' => $dualGraph['exploration_nodes'],
+            default => array_merge($dualGraph['asset_nodes'], $dualGraph['exploration_nodes']),
+        };
+
         return [
             'targets' => $this->scannableTargets()->get(),
             'session' => $session,
@@ -276,6 +343,8 @@ new #[Layout('layouts.app')] class extends Component
             'scans' => $scans,
             'findings' => $findings,
             'reports' => $reports,
+            'dualGraph' => $dualGraph,
+            'graphNodes' => $graphNodes,
             'codeBlocks' => $this->codeBlocks($messages),
             'busy' => $busy,
             'polling' => $busy || $hasRunningScan,
@@ -440,6 +509,20 @@ new #[Layout('layouts.app')] class extends Component
                         </div>
                     @endif
                 @endcan
+
+                @if($session)
+                    <button
+                        type="button"
+                        wire:click="toggleGraph"
+                        class="ai-ghost-btn {{ $graphOpen ? 'is-active' : '' }}"
+                        aria-expanded="{{ $graphOpen ? 'true' : 'false' }}"
+                        title="Buka Dual-Graph (atau ketik /graf)"
+                    >
+                        <x-jejaksa.icon name="graph" size="13" />
+                        <span>Graf</span>
+                        <span class="mono text-[11px] text-neutral-500">{{ $dualGraph['counts']['asset'] + $dualGraph['counts']['exploration'] }}</span>
+                    </button>
+                @endif
 
                 <button
                     type="button"
@@ -745,7 +828,13 @@ new #[Layout('layouts.app')] class extends Component
                                         >
                                         <div class="min-w-0 flex-1">
                                             <div class="flex flex-wrap items-center gap-2">
+                                                @if(! empty($step['pillar']))
+                                                    <span class="mono rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-neutral-300">{{ $step['pillar'] }}</span>
+                                                @endif
                                                 <span class="mono font-medium text-white">{{ $step['tool_name'] ?? 'tool' }}</span>
+                                                @if(! empty($step['title']) && $step['title'] !== ($step['tool_name'] ?? ''))
+                                                    <span class="text-neutral-300">— {{ $step['title'] }}</span>
+                                                @endif
                                                 @if($deniedPrefix !== null)
                                                     <span class="mono rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-neutral-400">Diblokir deny-path {{ $deniedPrefix }}</span>
                                                 @elseif(! ($step['registered'] ?? true))
@@ -753,6 +842,9 @@ new #[Layout('layouts.app')] class extends Component
                                                 @endif
                                             </div>
                                             <p class="mt-0.5 truncate mono text-[11px] text-neutral-400">{{ $step['url'] ?? '' }}</p>
+                                            @if(! empty($step['rationale']))
+                                                <p class="mt-1 text-[11px] text-neutral-500">{{ $step['rationale'] }}</p>
+                                            @endif
                                         </div>
                                     </label>
                                 @endforeach
@@ -784,7 +876,65 @@ new #[Layout('layouts.app')] class extends Component
                 </div>
             </div>
 
-            <div class="ai-composer-wrap">
+            <div
+                class="ai-composer-wrap"
+                x-data="{
+                    slashMenu: false,
+                    commands: [
+                        { cmd: '/plan', insert: '/plan ', desc: 'Planner OWASP WSTG (usul rencana terstruktur + Dual-Graph)' },
+                        { cmd: '/artex', insert: '/artex ', desc: 'Alias /plan (mode Planner & Dual-Graph ARTEX)' },
+                        { cmd: '/graf', insert: '/graf', desc: 'Buka panel Dual-Graph (Asset & Exploration Graph)' },
+                        { cmd: '/deny', insert: '/deny /logout, /delete, /transfer', desc: 'Atur daftar path terlarang untuk sesi ini' },
+                        { cmd: '/scan', insert: '/scan', desc: 'Buka wizard Scan cepat (/scans/create)' },
+                    ],
+                    filteredCommands() {
+                        const val = ($wire.prompt || '').trimStart().toLowerCase();
+                        if (!this.slashMenu && !val.startsWith('/')) return [];
+                        if (val.includes(' ')) return [];
+                        const q = val.startsWith('/') ? val : '/';
+                        return this.commands.filter(c => c.cmd.startsWith(q));
+                    },
+                    pickCommand(item) {
+                        this.slashMenu = false;
+                        if (item.cmd === '/graf') {
+                            $wire.set('prompt', '');
+                            $wire.toggleGraph();
+                            return;
+                        }
+                        if (item.cmd === '/scan') {
+                            window.location.href = '{{ route('scans.create') }}';
+                            return;
+                        }
+                        $wire.set('prompt', item.insert);
+                        this.$nextTick(() => document.getElementById('agent-prompt')?.focus());
+                    }
+                }"
+                @click.outside="slashMenu = false"
+            >
+                <div class="relative mx-auto max-w-[720px]">
+                    <div
+                        x-cloak
+                        x-show="filteredCommands().length > 0"
+                        class="mb-2 overflow-hidden rounded-xl border border-white/[0.12] bg-[#0f0f12] shadow-2xl"
+                        role="listbox"
+                        aria-label="Daftar slash command"
+                    >
+                        <div class="border-b border-white/[0.06] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-500 mono">Perintah / (Slash Commands)</div>
+                        <div class="divide-y divide-white/[0.05]">
+                            <template x-for="item in filteredCommands()" :key="item.cmd">
+                                <button
+                                    type="button"
+                                    @click="pickCommand(item)"
+                                    class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-white/[0.05]"
+                                >
+                                    <span class="mono text-xs font-medium text-white" x-text="item.cmd"></span>
+                                    <span class="truncate text-xs text-neutral-400" x-text="item.desc"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
                 <form wire:submit="send" class="ai-composer">
                     @foreach(['prompt', 'targetId', 'target', 'plan'] as $field)
                         @error($field)
@@ -802,8 +952,10 @@ new #[Layout('layouts.app')] class extends Component
                         required
                         maxlength="4000"
                         class="ai-input"
-                        placeholder="Periksa header keamanan HTTP pada target ini…"
+                        placeholder="Ketik instruksi atau /plan, /graf, /deny…"
                         @disabled($busy)
+                        @input="slashMenu = $event.target.value.trimStart().startsWith('/') && !$event.target.value.trimStart().includes(' ')"
+                        @keydown.escape="slashMenu = false"
                         @keydown.ctrl.enter.prevent="$el.closest('form').requestSubmit()"
                         @keydown.meta.enter.prevent="$el.closest('form').requestSubmit()"
                     ></textarea>
@@ -842,6 +994,13 @@ new #[Layout('layouts.app')] class extends Component
                                 <x-jejaksa.icon name="shield" size="12" />
                                 <span>Deny-path</span>
                             </button>
+
+                            <span class="h-3.5 w-px bg-white/[0.08]" aria-hidden="true"></span>
+
+                            <button type="button" @click="slashMenu = !slashMenu" class="ai-ghost-btn" :class="{ 'is-active': slashMenu }" title="Daftar perintah /">
+                                <span class="mono text-[11px] font-semibold">/</span>
+                                <span>Perintah</span>
+                            </button>
                         </div>
 
                         <button
@@ -866,6 +1025,61 @@ new #[Layout('layouts.app')] class extends Component
             </div>
         @endif
     </section>
+
+    {{-- Dual-Graph Drawer (opened via /graf command or Graf button) --}}
+    @if($session && $graphOpen)
+        <aside aria-labelledby="chat-graph-heading" class="ai-drawer">
+            <div class="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+                <div>
+                    <h2 id="chat-graph-heading" class="text-[11px] font-medium uppercase tracking-[0.14em] text-neutral-200">Dual-Graph</h2>
+                    <p class="mt-0.5 mono text-[10px] text-neutral-500">Asset {{ $dualGraph['counts']['asset'] }} · Exploration {{ $dualGraph['counts']['exploration'] }} · Edge {{ $dualGraph['counts']['edges'] }}</p>
+                </div>
+                <button type="button" wire:click="toggleGraph" class="icon-btn !h-7 !w-7" aria-label="Tutup panel graf">
+                    <x-jejaksa.icon name="close" size="14" />
+                </button>
+            </div>
+
+            <div class="flex items-center gap-1 border-b border-white/[0.06] px-3.5 py-2">
+                <button type="button" wire:click="setGraphFilter('all')" class="ai-ghost-btn !py-1 text-[11px] {{ $graphFilter === 'all' ? 'is-active' : '' }}">Semua</button>
+                <button type="button" wire:click="setGraphFilter('asset')" class="ai-ghost-btn !py-1 text-[11px] {{ $graphFilter === 'asset' ? 'is-active' : '' }}">Asset ({{ $dualGraph['counts']['asset'] }})</button>
+                <button type="button" wire:click="setGraphFilter('exploration')" class="ai-ghost-btn !py-1 text-[11px] {{ $graphFilter === 'exploration' ? 'is-active' : '' }}">Exploration ({{ $dualGraph['counts']['exploration'] }})</button>
+            </div>
+
+            <div class="flex-1 space-y-2.5 overflow-y-auto p-3.5">
+                @forelse($graphNodes as $node)
+                    <div wire:key="graph-node-{{ $node['key'] }}" class="rounded-xl border border-white/[0.08] bg-[#0a0a0c] p-3">
+                        <div class="flex flex-wrap items-center justify-between gap-1.5">
+                            <span class="mono rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] uppercase text-neutral-300">{{ $node['graph'] }} · {{ $node['kind'] }}</span>
+                            @if($node['severity'])
+                                <x-jejaksa.badge :value="$node['severity']" />
+                            @else
+                                <span class="mono text-[10px] text-neutral-500">{{ $node['status'] }}</span>
+                            @endif
+                        </div>
+                        <p class="mt-2 break-all text-xs font-medium text-neutral-100">{{ $node['label'] }}</p>
+                        @if(! empty($node['meta']['cwe']) || ! empty($node['meta']['pillar']) || ! empty($node['meta']['tool']))
+                            <p class="mt-1 mono text-[10px] text-neutral-500">
+                                {{ collect([$node['meta']['pillar'] ?? null, $node['meta']['tool'] ?? null, $node['meta']['cwe'] ?? null, $node['meta']['owasp'] ?? null])->filter()->implode(' · ') }}
+                            </p>
+                        @endif
+                    </div>
+                @empty
+                    <p class="px-1 py-8 text-center text-xs text-neutral-500">Ketik <span class="mono text-neutral-300">/plan</span> atau setujui scan untuk membangun Asset &amp; Exploration Graph sesi ini.</p>
+                @endforelse
+
+                @if($dualGraph['edges'] !== [])
+                    <div class="border-t border-white/[0.06] pt-3">
+                        <p class="mb-2 mono text-[10px] uppercase tracking-[0.12em] text-neutral-500">Relasi ({{ count($dualGraph['edges']) }})</p>
+                        <div class="space-y-1">
+                            @foreach(array_slice($dualGraph['edges'], 0, 15) as $edge)
+                                <p class="truncate mono text-[10px] text-neutral-500">{{ $edge['relation'] }} → {{ \Illuminate\Support\Str::afterLast($edge['to'], ':') }}</p>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            </div>
+        </aside>
+    @endif
 
     {{-- Hidden-by-default Code Drawer (opens on click) --}}
     <aside x-cloak x-show="codeOpen" aria-labelledby="chat-code-heading" class="ai-drawer">

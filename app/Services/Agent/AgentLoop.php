@@ -7,6 +7,7 @@ use App\Models\ChatSession;
 use App\Models\Scan;
 use App\Models\ToolCall as ToolCallRecord;
 use App\Services\Artex\PromptInjectionGuard;
+use App\Services\Artex\SessionPlanner;
 use App\Services\Llm\LlmClient;
 use App\Services\Llm\ToolCall as LlmToolCall;
 use App\Tools\ToolContext;
@@ -32,6 +33,7 @@ class AgentLoop
         private readonly ToolExecutor $executor,
         private readonly ToolRegistry $tools,
         private readonly PromptInjectionGuard $guard,
+        private readonly SessionPlanner $planner,
     ) {
     }
 
@@ -52,6 +54,19 @@ class AgentLoop
             $reply = $this->llm->chat($this->history($session), ['model' => $model, 'tools' => false]);
 
             return $this->say($session, $reply->content ?: 'Model tidak memberi jawaban.');
+        }
+
+        if (StartAgentTurn::isCancelled($session)) {
+            return $this->finishCancelled($session, $context);
+        }
+
+        $latestUserPrompt = (string) ($session->chatMessages()
+            ->where('role', 'user')
+            ->latest('id')
+            ->value('isi') ?? '');
+
+        if (preg_match('/^\/(?:plan|artex)(?:\s+(.*))?$/is', trim($latestUserPrompt), $matches) === 1) {
+            return $this->runPlannerCommand($session, $context, trim((string) ($matches[1] ?? '')));
         }
 
         $messages = [
@@ -125,6 +140,19 @@ class AgentLoop
 
         $budget = (int) config('llm.turn_timeout', 420);
         $deadline = now()->getTimestamp() + $budget;
+
+        if (StartAgentTurn::isCancelled($session)) {
+            return $this->finishCancelled($session, $context);
+        }
+
+        $latestUserPrompt = (string) ($session->chatMessages()
+            ->where('role', 'user')
+            ->latest('id')
+            ->value('isi') ?? '');
+
+        if (preg_match('/^\/(?:plan|artex)(?:\s+(.*))?$/is', trim($latestUserPrompt), $matches) === 1) {
+            return $this->runPlannerCommand($session, $context, trim((string) ($matches[1] ?? '')));
+        }
 
         $messages = [
             ['role' => 'system', 'content' => $this->systemPrompt($context, $session)],
@@ -230,6 +258,53 @@ class AgentLoop
         }
 
         return $this->say($session, $reply->content ?: 'Rencana pemeriksaan selesai dijalankan. Lihat detail pada tab Progres dan Temuan.');
+    }
+
+    /**
+     * Handle `/plan` or `/artex` slash commands using SessionPlanner (OWASP WSTG),
+     * saving the structured plan into `pending_plan` for Client approval.
+     */
+    private function runPlannerCommand(ChatSession $session, ToolContext $context, string $objective): ChatMessage
+    {
+        $objective = $objective !== ''
+            ? $objective
+            : 'Audit permukaan keamanan web OWASP WSTG (header HTTP, cookie, CORS, konfigurasi) pada target ini.';
+
+        $planned = $this->planner->plan($session, $context, $objective);
+
+        if (StartAgentTurn::isCancelled($session)) {
+            return $this->finishCancelled($session, $context);
+        }
+
+        if ($planned['steps'] === []) {
+            return $this->say($session, 'Planner tidak menemukan langkah tool yang valid untuk objektif ini. Coba perjelas permintaannya.');
+        }
+
+        $session->update([
+            'pending_plan' => [
+                'status' => 'awaiting_approval',
+                'mode' => 'planner',
+                'reasoning' => $planned['reasoning'],
+                'created_at' => now()->toIso8601String(),
+                'assistant_message' => $planned['raw_assistant_message'],
+                'steps' => $planned['steps'],
+            ],
+        ]);
+
+        $lines = [];
+        foreach ($planned['steps'] as $i => $step) {
+            $num = str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT);
+            $pillar = $step['pillar'] ?? 'Config';
+            $denied = $step['denied_by_path'] ?? null;
+            $suffix = $denied !== null ? " *(diblokir deny-path `{$denied}`)*" : '';
+            $lines[] = "- **{$num} [{$pillar}]** `{$step['tool_name']}` → `{$step['url']}`{$suffix}";
+        }
+
+        $message = "**Planner OWASP WSTG (`/plan`):** {$planned['reasoning']}\n\n"
+            .implode("\n", $lines)
+            ."\n\nSetujui rencana di bawah untuk menjalankan pemindaian melalui mesin scan Jejaksa dan memperbarui Dual-Graph (ketik `/graf` untuk melihat graf).";
+
+        return $this->say($session, $message);
     }
 
     /**

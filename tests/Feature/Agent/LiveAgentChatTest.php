@@ -229,3 +229,105 @@ it('shows Progres, Temuan, Laporan tabs and Scan cepat link in one screen', func
         ->assertSet('activeTab', 'reports')
         ->assertSee("Laporan v1 · Scan #{$scan->id}");
 });
+
+it('runs SessionPlanner via /plan slash command, filters tools, and updates Dual-Graph after approval', function () {
+    $client = agentClient();
+    $target = demoTarget($client);
+
+    Http::fake([
+        '*/chat/completions' => Http::sequence()
+            ->push(['choices' => [['message' => [
+                'role' => 'assistant',
+                'content' => json_encode([
+                    'reasoning' => 'Audit header HTTP dan cookie sesi terlebih dahulu.',
+                    'steps' => [
+                        [
+                            'title' => 'Audit header keamanan HTTP',
+                            'pillar' => 'Config',
+                            'tool_name' => 'check_security_headers',
+                            'target_url' => 'http://localhost:8000',
+                            'arguments' => ['url' => 'http://localhost:8000'],
+                            'priority' => 95,
+                            'rationale' => 'Memeriksa CSP dan HSTS.',
+                        ],
+                        [
+                            'title' => 'Tool tidak terdaftar harus dibuang',
+                            'pillar' => 'Runtime',
+                            'tool_name' => 'sqlmap',
+                            'target_url' => 'http://localhost:8000',
+                            'arguments' => ['url' => 'http://localhost:8000'],
+                            'priority' => 90,
+                        ],
+                        [
+                            'title' => 'Endpoint transfer harus diblokir deny-path',
+                            'pillar' => 'Runtime',
+                            'tool_name' => 'check_csrf_token',
+                            'target_url' => 'http://localhost:8000/transfer/send',
+                            'arguments' => ['url' => 'http://localhost:8000/transfer/send'],
+                            'priority' => 80,
+                        ],
+                    ],
+                ]),
+            ]]]])
+            ->push(['choices' => [['message' => [
+                'role' => 'assistant',
+                'content' => 'Ringkasan selesai: CSP belum terpasang.',
+            ]]]]),
+        'localhost:8000*' => Http::response('<html>ok</html>', 200, [
+            'X-Frame-Options' => 'DENY',
+            'Set-Cookie' => 'jejaksa_sid=abc; Path=/',
+        ]),
+    ]);
+
+    $this->actingAs($client);
+
+    $component = Volt::test('agent.chat')
+        ->call('startSession')
+        ->set('targetId', $target->id)
+        ->set('prompt', '/plan Audit keamanan permukaan target')
+        ->call('send');
+
+    $session = ChatSession::query()->firstWhere('user_id', $client->id);
+
+    expect($session->hasPendingPlan())->toBeTrue()
+        ->and($session->pending_plan['mode'])->toBe('planner')
+        ->and(collect($session->pending_plan['steps'])->pluck('tool_name')->all())
+        ->toBe(['check_security_headers', 'check_csrf_token'])
+        ->and($session->pending_plan['steps'][1]['denied_by_path'])->toBe('/transfer')
+        ->and($session->scans()->count())->toBe(0);
+
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'localhost:8000'));
+
+    $component
+        ->assertSee('Audit header keamanan HTTP')
+        ->assertSee('Diblokir deny-path /transfer')
+        ->call('approvePlan')
+        ->set('prompt', '/graf')
+        ->call('send')
+        ->assertSet('graphOpen', true)
+        ->assertSee('Dual-Graph')
+        ->assertSee('http://localhost:8000')
+        ->assertSee('check_security_headers');
+
+    expect($session->fresh()->scans()->count())->toBe(1);
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/transfer'));
+});
+
+it('updates session deny-paths via /deny slash command without calling the LLM', function () {
+    $client = agentClient();
+    demoTarget($client);
+    Http::fake();
+    $this->actingAs($client);
+
+    Volt::test('agent.chat')
+        ->call('startSession')
+        ->set('prompt', '/deny /logout, /admin, /billing')
+        ->call('send')
+        ->assertSet('prompt', '')
+        ->assertSee('/admin');
+
+    $session = ChatSession::query()->firstWhere('user_id', $client->id);
+
+    expect($session->activeDenyPaths())->toBe(['/logout', '/admin', '/billing']);
+    Http::assertNothingSent();
+});
