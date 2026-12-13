@@ -76,7 +76,7 @@
             </div>
         </section>
         @if($item->retestOf)
-            <div class="info-box mb-5">Re-test dari <a class="underline" href="{{ route('scans.show', $item->retestOf) }}" wire:navigate>scan #{{ $item->retestOf->id }}</a>. Temuan scan asal yang tidak ditemukan lagi otomatis ditandai sudah diperbaiki.</div>
+            <div class="info-box mb-5">Re-test dari <a class="underline" href="{{ route('scans.show', $item->retestOf) }}" wire:navigate>scan #{{ $item->retestOf->id }}</a>. Temuan scan asal otomatis ditandai sudah diperbaiki hanya jika tool pemeriksanya berhasil jalan dan tidak menemukannya lagi.</div>
         @endif
         <div class="tabs" x-data="workspaceTabs" @keydown="onKey($event)" role="tablist" aria-label="Detail pemindaian">
             @foreach(['overview' => 'Ringkasan', 'findings' => 'Temuan', 'logs' => 'Aktivitas tool', 'config' => 'Konfigurasi', 'reports' => 'Laporan'] as $key => $label)

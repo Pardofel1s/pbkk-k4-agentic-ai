@@ -10,9 +10,11 @@ use App\Models\Finding;
 use App\Models\Scan;
 use App\Models\ScanProfile;
 use App\Models\Target;
+use App\Models\Tool;
 use App\Models\User;
 use App\Services\Scan\FindingRules;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -31,6 +33,14 @@ function scanTarget(?User $owner = null, string $status = Target::VERIFIED): Tar
 function webProfile(array $tools = ['check_security_headers', 'check_cookie_flags', 'check_csrf_token']): ScanProfile
 {
     return ScanProfile::factory()->create(['pengaturan' => ['tools' => $tools]]);
+}
+
+function scanEngineFinding(Scan $scan, string $slug, string $parameter): Finding
+{
+    $rules = app(FindingRules::class);
+
+    return $scan->findings()->create(['vulnerability_type_id' => $rules->type($slug)->id, 'severity' => $rules->severity($slug),
+        'url_terdampak' => 'http://localhost:8000', 'parameter' => $parameter, 'status' => Finding::OPEN]);
 }
 
 /**
@@ -173,6 +183,50 @@ it('closes findings of the original scan that a re-test no longer finds', functi
 
     expect($csp->fresh()->status)->toBe(Finding::FIXED)
         ->and($frames->fresh()->status)->toBe(Finding::OPEN);
+});
+
+it('keeps findings open when the target cannot be reached during the re-test', function () {
+    Http::fake(fn () => throw new ConnectionException('Connection refused'));
+    $profile = webProfile(['check_security_headers']);
+    $client = scanClient();
+    $original = Scan::factory()->for(scanTarget($client))->for($profile)->create();
+    $csp = scanEngineFinding($original, 'missing-csp', 'Content-Security-Policy');
+    $retest = Scan::factory()->for($original->target)->for($profile)->create(['status' => Scan::QUEUED, 'retest_of_id' => $original->id]);
+
+    (new RunScan($retest->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($retest->fresh()->status)->toBe(Scan::COMPLETED)
+        ->and($csp->fresh()->status)->toBe(Finding::OPEN);
+});
+
+it('closes only the findings of tools that ran during the re-test', function () {
+    Http::fake(['localhost:8000*' => Http::response('ok', 200, [
+        'Content-Security-Policy' => "default-src 'self'", 'X-Content-Type-Options' => 'nosniff',
+        'Referrer-Policy' => 'no-referrer', 'Permissions-Policy' => 'camera=()', 'X-Frame-Options' => 'DENY',
+    ])]);
+    Tool::factory()->create(['nama' => 'check_cookie_flags', 'status' => false]);
+    $profile = webProfile(['check_security_headers', 'check_cookie_flags']);
+    $client = scanClient();
+    $original = Scan::factory()->for(scanTarget($client))->for($profile)->create();
+    $csp = scanEngineFinding($original, 'missing-csp', 'Content-Security-Policy');
+    $cookie = scanEngineFinding($original, 'cookie-without-secure', 'session');
+    $retest = Scan::factory()->for($original->target)->for($profile)->create(['status' => Scan::QUEUED, 'retest_of_id' => $original->id]);
+
+    (new RunScan($retest->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($csp->fresh()->status)->toBe(Finding::FIXED)
+        ->and($cookie->fresh()->status)->toBe(Finding::OPEN);
+});
+
+it('tells a real tool report from an answer that never checked the target', function () {
+    $rules = app(FindingRules::class);
+
+    expect($rules->checked("Security headers for https://x.test (HTTP 200):\nMissing:\n- X-Frame-Options (clickjacking)"))->toBeTrue()
+        ->and($rules->checked('Could not connect to https://x.test: Connection refused'))->toBeFalse()
+        ->and($rules->checked('Could not complete a TLS handshake with https://x.test: timeout'))->toBeFalse()
+        ->and($rules->checked('Error: tool [check_tls] is disabled.'))->toBeFalse()
+        ->and($rules->checked('Stopped at https://x.test: more than 5 redirects.'))->toBeFalse()
+        ->and($rules->checked('https://x.test redirects to https://y.test, which is outside the scope of this target, so it was not requested.'))->toBeFalse();
 });
 
 it('saves each report version as an html snapshot of the findings', function () {

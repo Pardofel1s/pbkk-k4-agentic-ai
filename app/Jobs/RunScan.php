@@ -61,6 +61,7 @@ class RunScan implements ShouldQueue
             $names = array_values(array_intersect($scan->scanProfile->pengaturan['tools'] ?? [], array_keys($tools->all())));
             $context = new ToolContext($user, $scan->target, $scan);
             $url = $scan->target->base_url;
+            $checkedTools = [];
 
             foreach ($names as $i => $name) {
                 if ($scan->fresh()->status === Scan::CANCELLED) {
@@ -70,6 +71,10 @@ class RunScan implements ShouldQueue
                 }
 
                 $output = $executor->execute(new ToolCall("scan-{$scan->id}-{$i}", $name, ['url' => $url]), null, $context);
+
+                if ($rules->checked($output)) {
+                    $checkedTools[] = $name;
+                }
 
                 foreach ($rules->extract($name, $output, $url) as $finding) {
                     $scan->findings()->create([
@@ -86,7 +91,7 @@ class RunScan implements ShouldQueue
             }
 
             $scan->update(['status' => Scan::COMPLETED, 'progress' => 100, 'finished_at' => now()]);
-            $this->closeFixedFindings($scan);
+            $this->closeFixedFindings($scan, $rules, $checkedTools);
         } catch (Throwable $e) {
             report($e);
             $scan->update(['status' => Scan::FAILED, 'finished_at' => now()]);
@@ -95,9 +100,12 @@ class RunScan implements ShouldQueue
 
     /**
      * A re-test closes each finding of the original scan that it no longer finds
-     * (same vulnerability type and parameter).
+     * (same vulnerability type and parameter), but only when a tool able to raise that
+     * type really checked the target: an unreachable target or a disabled tool proves nothing.
+     *
+     * @param  list<string>  $checkedTools
      */
-    private function closeFixedFindings(Scan $retest): void
+    private function closeFixedFindings(Scan $retest, FindingRules $rules, array $checkedTools): void
     {
         if ($retest->retest_of_id === null) {
             return;
@@ -108,10 +116,12 @@ class RunScan implements ShouldQueue
             ->all();
 
         Finding::query()
+            ->with('vulnerabilityType')
             ->where('scan_id', $retest->retest_of_id)
             ->whereIn('status', [Finding::OPEN, Finding::CONFIRMED])
             ->get()
             ->reject(fn (Finding $f): bool => in_array($f->vulnerability_type_id.'|'.$f->parameter, $stillThere, true))
+            ->filter(fn (Finding $f): bool => $rules->wasRechecked($f->vulnerabilityType, $checkedTools))
             ->each(fn (Finding $f) => $f->update(['status' => Finding::FIXED]));
     }
 }

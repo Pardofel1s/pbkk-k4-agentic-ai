@@ -77,6 +77,21 @@ class FindingRules
             'Terbitkan sertifikat yang mencakup nama host ini di subjectAltName.'],
     ];
 
+    /**
+     * The tools that can raise each type, keyed by tool name. A re-test may only close a
+     * finding when one of these tools really checked the target again.
+     */
+    private const TOOL_TYPES = [
+        'check_security_headers' => ['missing-csp', 'missing-hsts', 'missing-frame-options', 'missing-content-type-options', 'missing-referrer-policy', 'missing-permissions-policy'],
+        'check_cookie_flags' => ['cookie-without-secure', 'cookie-without-httponly', 'cookie-without-samesite'],
+        'check_csrf_token' => ['form-without-csrf-token'],
+        'test_reflected_xss' => ['reflected-xss'],
+        'check_sensitive_files' => ['exposed-sensitive-file'],
+        'check_cors' => ['cors-any-origin', 'cors-any-origin-credentials'],
+        'check_info_disclosure' => ['version-disclosure', 'debug-error-page'],
+        'check_tls' => ['tls-weak-protocol', 'tls-certificate-expired', 'tls-certificate-self-signed', 'tls-hostname-mismatch'],
+    ];
+
     private const HEADER_TYPES = [
         'Content-Security-Policy' => 'missing-csp',
         'Strict-Transport-Security' => 'missing-hsts',
@@ -111,6 +126,34 @@ class FindingRules
             'check_sensitive_files', 'check_cors', 'check_info_disclosure', 'check_tls' => $this->tagged($output, $checked),
             default => [],
         };
+    }
+
+    /**
+     * Whether a tool's answer means it really checked the target. ToolExecutor answers "Error: ..."
+     * for a disabled or failing tool, and the tools answer "Could not ...", "Stopped at ..." or
+     * "... so it was not requested." when they never got a page to look at. Change together with app/Tools.
+     */
+    public function checked(string $output): bool
+    {
+        return preg_match('/^(Error:|Could not |Stopped at )|so it was not requested\.\s*$/', $output) !== 1;
+    }
+
+    /**
+     * Whether one of the tools that really checked the target can raise this type of finding.
+     *
+     * @param  list<string>  $checkedTools
+     */
+    public function wasRechecked(VulnerabilityType $type, array $checkedTools): bool
+    {
+        foreach (array_intersect_key(self::TOOL_TYPES, array_flip($checkedTools)) as $slugs) {
+            foreach ($slugs as $slug) {
+                if (self::TYPES[$slug][0] === $type->nama) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
