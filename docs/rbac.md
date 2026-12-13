@@ -34,13 +34,12 @@ Kode **hanya mengecek permission** (`can('scans.run')`, middleware `can:`), tida
 | `targets.verify` (kini hanya hak mengubah atau menghapus target mana pun), `targets.view-any` | ✓ | |
 | `scans.run`: scan ke target terverifikasi dengan host di whitelist | | ✓ milik sendiri |
 | `chat.use`: agent `/agent` dan API chat | | ✓ milik sendiri |
-| `chat.view-any`: baca riwayat sesi untuk audit | ✓ | |
 | `findings.manage`, `reports.generate`, `profiles.create` | | ✓ milik sendiri |
 | `reports.view` | ✓ | ✓ milik sendiri |
 | `certificates.issue` | ✓ | |
 | `comments.create` | | ✓ milik sendiri |
 
-*Separation of duties:* admin mengelola whitelist host (batas pengujian) tapi tidak ikut menjalankan scan/chat.
+*Separation of duties:* admin mengelola whitelist host (batas pengujian) tapi tidak ikut menjalankan scan/chat, dan tidak bisa membaca isi chat Client (izin `chat.view-any` sudah dicabut; `RolesAndAdminSeeder` memakai `syncPermissions`, jadi database lama ikut tercabut saat seeder berjalan).
 
 ## Akses Client
 

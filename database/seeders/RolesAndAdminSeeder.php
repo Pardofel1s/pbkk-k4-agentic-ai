@@ -26,7 +26,6 @@ class RolesAndAdminSeeder extends Seeder
             'targets.create',
             'targets.verify',
             'targets.view-any',
-            'chat.view-any',
             'reports.view',
             'certificates.issue',
         ],

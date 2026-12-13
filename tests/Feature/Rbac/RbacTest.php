@@ -80,6 +80,15 @@ describe('accounts', function () {
         expect(User::query()->firstWhere('email', 'client@example.com')->getRoleNames()->all())->toBe(['client']);
     });
 
+    it('takes chat.view-any back from an admin role that still has it', function () {
+        Role::findByName('admin', 'web')->givePermissionTo(Permission::findOrCreate('chat.view-any', 'web'));
+        expect(seededAdmin()->can('chat.view-any'))->toBeTrue();
+
+        $this->seed(RolesAndAdminSeeder::class);
+
+        expect(seededAdmin()->fresh()->can('chat.view-any'))->toBeFalse();
+    });
+
     it('moves former analysts to client on repeated seeds and preserves the account and its records', function () {
         $legacy = Role::findOrCreate('analyst', 'web');
         $legacy->givePermissionTo('scans.run', 'chat.use', 'targets.view-any');
@@ -207,13 +216,14 @@ describe('testing results', function () {
             ->and($client->can('view', Certificate::factory()->for($other)->create()))->toBeFalse();
     });
 
-    it('keeps chat sessions private between clients and lets admins audit them read-only', function () {
+    it('keeps chat sessions private to their owner, admins included', function () {
         $owner = userWithRole('client');
         $session = ChatSession::factory()->for($owner)->create();
 
         expect(userWithRole('client')->can('view', $session))->toBeFalse()
             ->and($owner->can('view', $session))->toBeTrue()
-            ->and(seededAdmin()->can('view', $session))->toBeTrue()
+            ->and(seededAdmin()->can('view', $session))->toBeFalse()
+            ->and(seededAdmin()->can('chat.view-any'))->toBeFalse()
             ->and(seededAdmin()->can('update', $session))->toBeFalse()
             ->and(seededAdmin()->can('create', ChatSession::class))->toBeFalse();
     });
