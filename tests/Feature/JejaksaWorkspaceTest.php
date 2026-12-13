@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\RunScan;
+use App\Models\AllowedHost;
 use App\Models\ChatSession;
 use App\Models\Comment;
 use App\Models\Finding;
@@ -93,7 +94,8 @@ test('admin cannot open the scan wizard or start an agent session', function () 
     Volt::test('agent.chat')->call('startSession')->assertForbidden();
 });
 
-test('clients register pending targets with scope rules; html is escaped and bad patterns are refused', function () {
+test('clients register verified targets with scope rules; html is escaped, bad patterns and unlisted hosts are refused', function () {
+    AllowedHost::factory()->create(['host' => 'app.test']);
     $client = workspaceUser('client');
     $this->actingAs($client);
 
@@ -103,11 +105,15 @@ test('clients register pending targets with scope rules; html is escaped and bad
         ->set('targetForm', ['nama' => 'X', 'base_url' => 'https://app.test', 'lingkungan' => 'staging', 'include' => 'evil host!', 'exclude' => ''])
         ->call('saveTarget')->assertHasErrors('targetForm.include');
     Volt::test('pages.workspace', ['area' => 'target-create'])
+        ->set('targetForm', ['nama' => 'X', 'base_url' => 'https://unlisted.test', 'lingkungan' => 'staging', 'include' => '', 'exclude' => ''])
+        ->call('saveTarget')->assertHasErrors('base_url');
+    expect($client->targets()->exists())->toBeFalse();
+    Volt::test('pages.workspace', ['area' => 'target-create'])
         ->set('targetForm', ['nama' => '<script>alert(1)</script>', 'base_url' => 'https://app.test/', 'lingkungan' => 'uat', 'include' => "api.app.test\n*.cdn.app.test", 'exclude' => 'pay.app.test'])
         ->call('saveTarget')->assertHasNoErrors()->assertRedirect();
 
     $target = $client->targets()->with('targetScopeRules')->sole();
-    expect($target->status_verifikasi)->toBe(Target::PENDING)
+    expect($target->status_verifikasi)->toBe(Target::VERIFIED)
         ->and($target->base_url)->toBe('https://app.test')
         ->and($target->targetScopeRules->pluck('tipe', 'pola_domain')->all())->toBe(['api.app.test' => 'include', '*.cdn.app.test' => 'include', 'pay.app.test' => 'exclude']);
     $this->get('/targets')->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)->assertDontSee('<script>alert(1)</script>', false);
@@ -116,18 +122,19 @@ test('clients register pending targets with scope rules; html is escaped and bad
     Volt::test('pages.workspace', ['area' => 'target-create'])->assertForbidden();
 });
 
-test('admin verifies a target, which then locks it for the client', function () {
+test('a registered target is locked for its client, and an admin cannot move it to a host outside the allowlist', function () {
     $client = workspaceUser('client');
-    $target = Target::factory()->for($client)->create(['status_verifikasi' => Target::PENDING]);
-
-    $this->actingAs(User::query()->firstWhere('email', config('auth.admin.email')));
-    Volt::test('pages.workspace', ['area' => 'targets', 'record' => (string) $target->id])->call('verifyTarget', Target::VERIFIED);
-    expect($target->fresh()->status_verifikasi)->toBe(Target::VERIFIED);
+    $target = Target::factory()->for($client)->create(['base_url' => 'http://localhost:8000']);
+    $moved = ['nama' => $target->nama, 'base_url' => 'https://unlisted.test', 'lingkungan' => 'staging', 'include' => '', 'exclude' => ''];
 
     $this->actingAs($client);
     Volt::test('pages.workspace', ['area' => 'targets', 'record' => (string) $target->id])
-        ->set('targetForm.nama', 'Diubah')->call('saveTarget')->assertForbidden();
-    Volt::test('pages.workspace', ['area' => 'targets', 'record' => (string) $target->id])->call('verifyTarget', Target::PENDING)->assertForbidden();
+        ->set('targetForm', $moved)->call('saveTarget')->assertForbidden();
+
+    $this->actingAs(User::query()->firstWhere('email', config('auth.admin.email')));
+    Volt::test('pages.workspace', ['area' => 'targets', 'record' => (string) $target->id])
+        ->set('targetForm', $moved)->call('saveTarget')->assertHasErrors('base_url');
+    expect($target->fresh()->base_url)->toBe('http://localhost:8000');
 });
 
 test('test account passwords are stored encrypted and never rendered', function () {
@@ -147,12 +154,16 @@ test('the scan wizard queues a real scan only on verified targets after acknowle
     Bus::fake();
     $client = workspaceUser('client');
     $pending = Target::factory()->for($client)->create(['status_verifikasi' => Target::PENDING]);
-    $target = Target::factory()->for($client)->create(['status_verifikasi' => Target::VERIFIED]);
+    $target = Target::factory()->for($client)->create(['status_verifikasi' => Target::VERIFIED, 'base_url' => 'http://localhost:8000']);
+    $unlisted = Target::factory()->for($client)->create(['base_url' => 'https://unlisted.test']);
     $profile = ScanProfile::factory()->create(['pengaturan' => ['tools' => ['check_security_headers']]]);
     $this->actingAs($client);
 
     $wizard = Volt::test('pages.workspace', ['area' => 'scan-create']);
     $wizard->set('targetId', $pending->id)->call('nextStep')->assertHasErrors('targetId');
+    $wizard->set('targetId', $unlisted->id)->set('profileId', $profile->id)->set('acknowledged', true)->call('startScan')->assertHasErrors('target');
+    expect(Scan::query()->count())->toBe(0);
+    $wizard->set('acknowledged', false);
     $wizard->set('targetId', $target->id)->set('profileId', $profile->id)->call('startScan')->assertHasErrors('acknowledged');
     $wizard->set('acknowledged', true)->call('startScan')->assertHasNoErrors()->assertRedirect();
 

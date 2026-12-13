@@ -27,7 +27,7 @@ class TargetPolicy
 
     /**
      * Covers the target's scope rules and test accounts too.
-     * A verified target is locked for its owner: changing base_url/scope would bypass verification.
+     * A verified target is locked for its owner: changing base_url/scope would bypass the host allowlist check.
      */
     public function update(User $user, Target $target): bool
     {
@@ -43,10 +43,5 @@ class TargetPolicy
     public function delete(User $user, Target $target): bool
     {
         return $this->update($user, $target);
-    }
-
-    public function verify(User $user, Target $target): bool
-    {
-        return $user->can('targets.verify');
     }
 }

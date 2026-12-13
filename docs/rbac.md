@@ -14,13 +14,14 @@ Dokumen ini mencatat izin yang berlaku. Rancangan portal dan progres tim ada di 
 ## Alur target
 
 ```
-client daftar target (pending) ──> admin verifikasi (verified / rejected)
-admin buat target sendiri (dummy demo / riset) ──> langsung verified
+client / admin daftar target ──> host base_url aktif di whitelist ──> langsung verified
+                             └──> host tidak ada atau nonaktif ──> ditolak dengan alasan jelas
 ```
 
-- Scan hanya boleh dijalankan ke target `verified` (rem etis: tidak ada pengujian ke sistem tanpa izin).
+- Scan hanya boleh dijalankan ke target `verified` **dan** host-nya masih aktif di whitelist (rem etis: tidak ada pengujian ke sistem tanpa izin). `StartScan` menolak dengan alasan jelas, dan `RunScan` mengecek ulang kalau host dikeluarkan saat scan menunggu di antrean.
+- Tidak ada verifikasi manual. Kolom `status_verifikasi` tetap ada, tetapi target baru selalu `verified` (`CreateTarget`). `RolesAndAdminSeeder` mengubah target lama berstatus `pending` menjadi `verified`; target `rejected` dibiarkan.
 - `targets.user_id` = pemilik target (client, atau admin untuk target internal).
-- Target `pending` / `rejected`: pemilik boleh edit & hapus. Target `verified`: **terkunci** untuk client (ubah `base_url`/scope = celah). Admin boleh mengembalikan ke `pending` atau menghapus target apa pun.
+- Target `pending` / `rejected` (data lama): pemilik boleh edit & hapus. Target `verified`: **terkunci** untuk client (ubah `base_url`/scope = celah). Admin boleh mengubah atau menghapus target apa pun; kalau `base_url` diubah, host barunya dicek ke whitelist lagi.
 
 ## Permission
 
@@ -29,9 +30,9 @@ Kode **hanya mengecek permission** (`can('scans.run')`, middleware `can:`), tida
 | Permission | Admin | Client |
 |---|:-:|:-:|
 | `users.manage`: kelola pengguna, katalog tool dan whitelist | ✓ | |
-| `targets.create` | ✓ langsung verified | ✓ pending |
-| `targets.verify`, `targets.view-any` | ✓ | |
-| `scans.run`: scan ke target terverifikasi | | ✓ milik sendiri |
+| `targets.create`: host harus di whitelist, target langsung verified | ✓ | ✓ |
+| `targets.verify` (kini hanya hak mengubah atau menghapus target mana pun), `targets.view-any` | ✓ | |
+| `scans.run`: scan ke target terverifikasi dengan host di whitelist | | ✓ milik sendiri |
 | `chat.use`: agent `/agent` dan API chat | | ✓ milik sendiri |
 | `chat.view-any`: baca riwayat sesi untuk audit | ✓ | |
 | `findings.manage`, `reports.generate`, `profiles.create` | | ✓ milik sendiri |
@@ -39,14 +40,14 @@ Kode **hanya mengecek permission** (`can('scans.run')`, middleware `can:`), tida
 | `certificates.issue` | ✓ | |
 | `comments.create` | | ✓ milik sendiri |
 
-*Separation of duties:* admin memverifikasi izin tapi tidak ikut menjalankan scan/chat.
+*Separation of duties:* admin mengelola whitelist host (batas pengujian) tapi tidak ikut menjalankan scan/chat.
 
 ## Akses Client
 
 | Data | client |
 |---|---|
 | Target, scope rules, akun uji miliknya | lihat (edit/hapus hanya saat belum verified) |
-| Scan miliknya | jalankan, batalkan, re-test (target terverifikasi); lihat status, progres, aktivitas tool dan detail eksekusi |
+| Scan miliknya | jalankan, batalkan, re-test (target terverifikasi dengan host di whitelist); lihat status, progres, aktivitas tool dan detail eksekusi |
 | Temuan miliknya | lihat dan tinjau status |
 | Laporan dan sertifikat | buat laporan dari scan miliknya yang selesai, lihat dan unduh hasil miliknya |
 | Komentar di finding / report miliknya | tulis & hapus komentar sendiri |
@@ -77,7 +78,7 @@ comments: id, user_id (FK cascade), commentable_type, commentable_id, isi (text)
 
 ## Seeder & admin di aplikasi desktop
 
-- `RolesAndAdminSeeder` menyiapkan role, permission, 1 admin, dan memanggil `AllowedHostSeeder`. Seeder host mengimpor nilai awal `LLM_TOOL_ALLOWED_HOSTS` melalui `firstOrCreate`, sehingga host yang sudah dinonaktifkan tetap nonaktif.
+- `RolesAndAdminSeeder` menyiapkan role, permission, 1 admin, mengubah target lama berstatus `pending` menjadi `verified`, dan memanggil `AllowedHostSeeder`. Seeder host mengimpor nilai awal `LLM_TOOL_ALLOWED_HOSTS` melalui `firstOrCreate`, sehingga host yang sudah dinonaktifkan tetap nonaktif.
 - Seeder tersebut memindahkan akun role Analyst lama ke Client dan menghapus role lama. Seeder yang sama juga menyiapkan profil bawaan.
 - `DatabaseSeeder` — memanggil `RolesAndAdminSeeder`, lalu data dummy (development saja).
 - Kredensial admin dari `.env`: `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Kalau `ADMIN_PASSWORD` kosong, seeder gagal dengan pesan jelas (tidak ada password default di kode).
@@ -90,13 +91,13 @@ comments: id, user_id (FK cascade), commentable_type, commentable_id, isi (text)
 - [x] Migration + model + factory `Comment`
 - [x] `RolesAndAdminSeeder`, `HasRoles` di `User`, `ADMIN_EMAIL` / `ADMIN_PASSWORD` di `.env.example`
 - [x] Policy di atas (auto-discovery Laravel, tanpa registrasi manual) + `UserPolicy`
-- [x] Action class: `CreateTarget` (admin → verified, client → pending), `VerifyTarget`
+- [x] Action class: `CreateTarget` (semua target langsung verified, host dicek ke whitelist). `VerifyTarget` dihapus
 - [x] Route + middleware `can:`
 - [x] Satu baris di area FE (minta review @shzirley): `assignRole('client')` di `livewire/pages/auth/register.blade.php`, panggil seeder di `NativeAppServiceProvider::boot()`
 - [x] Test: tiap role diizinkan/ditolak, IDOR antar client, target terkunci setelah verified, register = client, pembersihan komentar
 
 **FE (@shzirley)** — halaman Volt memanggil `$this->authorize(...)` + action class BE-1; menu disembunyikan dengan `@can`
-- [ ] Target: daftar, form (client & admin), halaman verifikasi (admin)
+- [ ] Target: daftar dan form (client & admin). Halaman verifikasi dihapus
 - [x] Kelola user: daftar user untuk Admin
 - [x] Detail scan, temuan, dan laporan untuk pemilik, termasuk review dan komentar
 - [ ] Navigasi per role (`@can`)
@@ -135,16 +136,15 @@ $this->authorize('create', [Comment::class, $finding]);
 
 // Aksi yang punya aturan khusus: panggil action class (validasi + otorisasi sudah di dalam)
 app(CreateTarget::class)->handle(auth()->user(), $this->only(['nama', 'base_url', 'lingkungan']));
-app(VerifyTarget::class)->handle(auth()->user(), $target, Target::VERIFIED);
 app(IssueCertificate::class)->handle(auth()->user(), $retestScan); // ValidationException['scan'] kalau syarat belum terpenuhi
 ```
 
-**Di Blade:** `@can('targets.verify') ... @endcan`, `@can('view', $report) ... @endcan`.
+**Di Blade:** `@can('targets.create') ... @endcan`, `@can('view', $report) ... @endcan`.
 
-- `status_verifikasi` **tidak fillable** — jangan set lewat `update()` / `create()`; hanya lewat `CreateTarget` / `VerifyTarget`.
+- `status_verifikasi` **tidak fillable** — jangan set lewat `update()` / `create()`; hanya lewat `CreateTarget` (selalu `verified`).
 - Komentar: `$finding->comments()->make(['isi' => $isi])->user()->associate(auth()->user())->save()` setelah `authorize('create', [Comment::class, $finding])`. Hapus: `authorize('delete', $comment)`.
 - Kepemilikan dicek lewat query (`User::ownsTarget()`, `User::ownsScan()`), jadi aman dipakai di dalam loop meski `preventLazyLoading()` aktif.
-- BE-2: policy scan memeriksa permission, pemilik target, dan status verifikasi. Pemeriksaan host aktif tetap di `TargetScope`.
+- BE-2: policy scan memeriksa permission, pemilik target, dan status verifikasi. Pemeriksaan host aktif tetap di `TargetScope`. `StartScan` dan `RunScan` juga mengecek host lewat `TargetHostCheck` supaya penolakannya jelas.
 
 ## Sertifikat
 

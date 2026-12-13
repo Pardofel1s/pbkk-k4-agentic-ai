@@ -17,7 +17,7 @@
         <form wire:submit="{{ $step === 4 ? 'startScan' : 'nextStep' }}">
             @if($step === 1)
                 <h2 class="text-xl font-semibold tracking-tight">Apa yang akan diuji?</h2>
-                <p class="mb-6 mt-2 text-sm muted">Hanya target yang sudah diverifikasi admin yang bisa dipindai.</p>
+                <p class="mb-6 mt-2 text-sm muted">Hanya target dengan host yang ada di whitelist yang bisa dipindai.</p>
                 <div class="space-y-3">
                     @forelse($targets as $target)
                         <label class="flex cursor-pointer items-start gap-4 rounded-lg border p-4 {{ $targetId === $target->id ? 'border-teal-500 bg-teal-950/30' : 'border-slate-600' }}">
@@ -28,7 +28,7 @@
                             </span>
                         </label>
                     @empty
-                        <p class="text-sm muted">Belum ada target terverifikasi.</p>
+                        <p class="text-sm muted">Belum ada target yang bisa dipindai.</p>
                     @endforelse
                 </div>
             @elseif($step === 2)

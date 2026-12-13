@@ -4,6 +4,7 @@ use App\Actions\AnalyzeReport;
 use App\Actions\GenerateReport;
 use App\Actions\StartScan;
 use App\Jobs\RunScan;
+use App\Models\AllowedHost;
 use App\Models\Comment;
 use App\Models\Finding;
 use App\Models\Scan;
@@ -60,6 +61,22 @@ it('queues a scan only for an authorized client on a verified target', function 
         ->toThrow(AuthorizationException::class);
 });
 
+it('refuses to queue a scan for a host that is not on the allowlist or is switched off', function () {
+    Bus::fake();
+    $client = scanClient();
+    $unlisted = Target::factory()->for($client)->create(['base_url' => 'https://unlisted.test']);
+
+    expect(fn () => app(StartScan::class)->handle($client, $unlisted, webProfile()->id))
+        ->toThrow(ValidationException::class, 'belum ada di whitelist');
+
+    AllowedHost::query()->where('host', 'localhost')->update(['is_active' => false]);
+
+    expect(fn () => app(StartScan::class)->handle($client, scanTarget($client), webProfile()->id))
+        ->toThrow(ValidationException::class, 'dinonaktifkan')
+        ->and(Scan::query()->count())->toBe(0);
+    Bus::assertNothingDispatched();
+});
+
 it('rejects a test account of another target', function () {
     Bus::fake();
     $client = scanClient();
@@ -106,6 +123,18 @@ it('fails the scan when the target is no longer verified', function () {
     (new RunScan($scan->id, $scan->target->user_id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
 
     expect($scan->fresh()->status)->toBe(Scan::FAILED);
+});
+
+it('fails a queued scan when its host leaves the allowlist before the worker runs it', function () {
+    Http::fake();
+    $client = scanClient();
+    $scan = Scan::factory()->for(scanTarget($client))->for(webProfile())->create(['status' => Scan::QUEUED]);
+    AllowedHost::query()->where('host', 'localhost')->update(['is_active' => false]);
+
+    (new RunScan($scan->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($scan->fresh()->status)->toBe(Scan::FAILED);
+    Http::assertNothingSent();
 });
 
 it('refuses queued scans whose profile or target is owned by another client', function () {

@@ -51,8 +51,7 @@
             <thead><tr><th>Kemampuan</th><th>Admin</th><th>Client</th></tr></thead>
             <tbody>
                 @foreach([
-                    ['Mendaftarkan target', 'Ya (langsung terverifikasi)', 'Ya (menunggu verifikasi)'],
-                    ['Memverifikasi target', 'Ya', '—'],
+                    ['Mendaftarkan target (host harus di whitelist)', 'Ya', 'Ya'],
                     ['Menjalankan scan & agent AI', '—', 'Milik sendiri'],
                     ['Meninjau temuan, membuat laporan dan profil', '—', 'Milik sendiri'],
                     ['Melihat laporan & sertifikat', 'Ya', 'Milik sendiri'],

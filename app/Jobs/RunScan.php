@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Agent\ToolExecutor;
 use App\Services\Llm\ToolCall;
 use App\Services\Scan\FindingRules;
+use App\Services\Scan\TargetHostCheck;
 use App\Tools\ToolContext;
 use App\Tools\ToolRegistry;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -44,8 +45,11 @@ class RunScan implements ShouldQueue
 
         $user = User::query()->find($this->userId);
 
-        // Ownership or permissions may have changed since the scan was queued.
-        if ($user === null || $user->cannot('create', [Scan::class, $scan->target]) || ! $scan->scanProfile->isVisibleTo($user)) {
+        // Ownership, permissions or the host's allowlist entry may have changed since the scan was queued.
+        if ($user === null
+            || $user->cannot('create', [Scan::class, $scan->target])
+            || ! $scan->scanProfile->isVisibleTo($user)
+            || app(TargetHostCheck::class)->rejectionReason($scan->target->base_url) !== null) {
             $scan->update(['status' => Scan::FAILED, 'finished_at' => now()]);
 
             return;

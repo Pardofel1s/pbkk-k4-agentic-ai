@@ -1,7 +1,7 @@
 <?php
 
 use App\Actions\CreateTarget;
-use App\Actions\VerifyTarget;
+use App\Models\AllowedHost;
 use App\Models\Certificate;
 use App\Models\ChatSession;
 use App\Models\Comment;
@@ -106,9 +106,24 @@ describe('accounts', function () {
 });
 
 describe('targets', function () {
-    it('creates client targets as pending and admin targets as verified', function () {
-        expect(app(CreateTarget::class)->handle(userWithRole('client'), targetInput())->status_verifikasi)->toBe(Target::PENDING)
+    it('creates verified targets for clients and admins when the host is allowed', function () {
+        AllowedHost::factory()->create(['host' => 'staging.example.test']);
+
+        expect(app(CreateTarget::class)->handle(userWithRole('client'), targetInput())->status_verifikasi)->toBe(Target::VERIFIED)
             ->and(app(CreateTarget::class)->handle(seededAdmin(), targetInput())->status_verifikasi)->toBe(Target::VERIFIED);
+    });
+
+    it('refuses a target whose host is not on the allowlist or is switched off', function () {
+        $client = userWithRole('client');
+
+        expect(fn () => app(CreateTarget::class)->handle($client, targetInput()))
+            ->toThrow(ValidationException::class, 'belum ada di whitelist');
+
+        AllowedHost::factory()->create(['host' => 'staging.example.test', 'is_active' => false]);
+
+        expect(fn () => app(CreateTarget::class)->handle($client, targetInput()))
+            ->toThrow(ValidationException::class, 'dinonaktifkan')
+            ->and(Target::query()->count())->toBe(0);
     });
 
     it('does not let accounts without permission create targets', function () {
@@ -127,14 +142,16 @@ describe('targets', function () {
         expect($target->fresh()->status_verifikasi)->toBe(Target::PENDING);
     });
 
-    it('lets only admins verify targets', function () {
-        $target = targetOf(userWithRole('client'), Target::PENDING);
+    it('marks targets still waiting for verification as verified when the seeder runs', function () {
+        $client = userWithRole('client');
+        $pending = targetOf($client, Target::PENDING);
+        $rejected = targetOf($client, Target::REJECTED);
 
-        app(VerifyTarget::class)->handle(seededAdmin(), $target, Target::VERIFIED);
+        $this->seed(RolesAndAdminSeeder::class);
+        $this->seed(RolesAndAdminSeeder::class);
 
-        expect($target->fresh()->isVerified())->toBeTrue()
-            ->and(fn () => app(VerifyTarget::class)->handle(userWithRole('client'), $target, Target::REJECTED))
-            ->toThrow(AuthorizationException::class);
+        expect($pending->fresh()->status_verifikasi)->toBe(Target::VERIFIED)
+            ->and($rejected->fresh()->status_verifikasi)->toBe(Target::REJECTED);
     });
 
     it('locks a target for its owner once verified', function () {

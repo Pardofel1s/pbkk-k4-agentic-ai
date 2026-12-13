@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Target;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,7 @@ class RolesAndAdminSeeder extends Seeder
         }
 
         $this->migrateLegacyRole();
+        $this->verifyPendingTargets();
         $registrar->forgetCachedPermissions();
         $this->seedAdmin();
         $this->call([AllowedHostSeeder::class, ScanProfileSeeder::class]);
@@ -79,6 +81,15 @@ class RolesAndAdminSeeder extends Seeder
             User::role($legacy)->eachById(fn (User $user) => $user->assignRole('client'));
             $legacy->delete();
         });
+    }
+
+    /**
+     * Target verification no longer exists: the host allowlist is the gate, so targets that
+     * still wait for an admin become verified. Rejected targets are left as they are.
+     */
+    private function verifyPendingTargets(): void
+    {
+        Target::query()->where('status_verifikasi', Target::PENDING)->update(['status_verifikasi' => Target::VERIFIED]);
     }
 
     private function seedAdmin(): void

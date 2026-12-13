@@ -66,7 +66,7 @@
                     'queued' => 'Menunggu worker antrean mengambil scan ini',
                     'running' => 'Tool sedang dijalankan ke target',
                     'cancelled' => 'Scan dibatalkan',
-                    'failed' => 'Scan gagal (target tidak terverifikasi lagi, atau terjadi galat)',
+                    'failed' => 'Scan gagal (host target tidak lagi di whitelist, hak akses berubah, atau terjadi galat)',
                     default => 'Scan selesai, temuan siap ditinjau',
                 } }}</p>
                 <p class="mt-1 text-xs muted">{{ $item->progress }}% · {{ count($item->scanProfile->pengaturan['tools'] ?? []) }} tool pada profil ini{{ $item->started_at ? ' · mulai '.$item->started_at->translatedFormat('H:i:s') : '' }}{{ $item->finished_at ? ' · selesai '.$item->finished_at->translatedFormat('H:i:s') : '' }}</p>
