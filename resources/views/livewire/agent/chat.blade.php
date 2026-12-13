@@ -8,8 +8,8 @@ use App\Models\Report;
 use App\Models\Scan;
 use App\Models\ScanProfile;
 use App\Models\Target;
+use App\Services\Agent\SessionDualGraph;
 use App\Services\Agent\StartAgentTurn;
-use App\Services\Artex\SessionDualGraph;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -882,7 +882,6 @@ new #[Layout('layouts.app')] class extends Component
                     slashMenu: false,
                     commands: [
                         { cmd: '/plan', insert: '/plan ', desc: 'Planner OWASP WSTG (usul rencana terstruktur + Dual-Graph)' },
-                        { cmd: '/artex', insert: '/artex ', desc: 'Alias /plan (mode Planner & Dual-Graph ARTEX)' },
                         { cmd: '/graf', insert: '/graf', desc: 'Buka panel Dual-Graph (Asset & Exploration Graph)' },
                         { cmd: '/deny', insert: '/deny /logout, /delete, /transfer', desc: 'Atur daftar path terlarang untuk sesi ini' },
                         { cmd: '/scan', insert: '/scan', desc: 'Buka wizard Scan cepat (/scans/create)' },

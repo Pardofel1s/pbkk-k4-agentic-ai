@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\Artex;
+namespace App\Services\Agent;
 
 /**
  * Mitigates indirect prompt-injection attacks where a target web application
@@ -8,7 +8,7 @@ namespace App\Services\Artex;
  *
  * Target outputs are scrubbed of control characters, scanned for known injection
  * heuristics, truncated, and enclosed in explicit untrusted-data delimiters before
- * being passed back to the ARTEX Planner.
+ * being passed back to the agent LLM.
  */
 class PromptInjectionGuard
 {
@@ -41,7 +41,7 @@ class PromptInjectionGuard
     }
 
     /**
-     * Wrap raw tool output as passive untrusted evidence for the Planner LLM.
+     * Wrap raw tool output as passive untrusted evidence for the LLM.
      */
     public function wrapUntrustedEvidence(string $toolName, string $rawOutput, int $maxLength = 1800): string
     {

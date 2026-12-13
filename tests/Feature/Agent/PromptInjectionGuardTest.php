@@ -1,6 +1,6 @@
 <?php
 
-use App\Services\Artex\PromptInjectionGuard;
+use App\Services\Agent\PromptInjectionGuard;
 
 it('detects and wraps indirect prompt-injection payloads returned by a target', function () {
     $guard = new PromptInjectionGuard();

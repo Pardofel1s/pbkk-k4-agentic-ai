@@ -17,7 +17,7 @@
     </head>
     <body class="font-sans antialiased">
         @php
-            $isConversationPage = request()->routeIs('agent.chat', 'artex.console');
+            $isConversationPage = request()->routeIs('agent.chat');
         @endphp
         <a class="skip-link" href="#main-content">Lewati ke konten</a>
         <div class="min-h-screen" x-data="{ navigationOpen: false, isMobile: window.innerWidth < 768 }" @resize.window="isMobile = window.innerWidth < 768" @keydown.escape.window="if(navigationOpen) { navigationOpen = false; $nextTick(() => document.getElementById('open-workspace-navigation')?.focus()); }">

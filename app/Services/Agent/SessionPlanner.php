@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\Artex;
+namespace App\Services\Agent;
 
 use App\Models\ChatSession;
 use App\Services\Llm\LlmClient;
@@ -8,7 +8,7 @@ use App\Tools\ToolContext;
 use App\Tools\ToolRegistry;
 
 /**
- * Structured OWASP WSTG DAST Planner invoked by `/plan` or `/artex` slash commands
+ * Structured OWASP WSTG DAST Planner invoked by the `/plan` slash command
  * inside `/agent`. Produces a prioritized JSON step plan validated strictly
  * against Jejaksa's ToolRegistry and session deny-paths without executing any tool.
  */

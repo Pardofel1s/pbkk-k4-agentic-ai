@@ -6,8 +6,6 @@ use App\Models\ChatMessage;
 use App\Models\ChatSession;
 use App\Models\Scan;
 use App\Models\ToolCall as ToolCallRecord;
-use App\Services\Artex\PromptInjectionGuard;
-use App\Services\Artex\SessionPlanner;
 use App\Services\Llm\LlmClient;
 use App\Services\Llm\ToolCall as LlmToolCall;
 use App\Tools\ToolContext;
@@ -65,7 +63,7 @@ class AgentLoop
             ->latest('id')
             ->value('isi') ?? '');
 
-        if (preg_match('/^\/(?:plan|artex)(?:\s+(.*))?$/is', trim($latestUserPrompt), $matches) === 1) {
+        if (preg_match('/^\/plan(?:\s+(.*))?$/is', trim($latestUserPrompt), $matches) === 1) {
             return $this->runPlannerCommand($session, $context, trim((string) ($matches[1] ?? '')));
         }
 
@@ -140,19 +138,6 @@ class AgentLoop
 
         $budget = (int) config('llm.turn_timeout', 420);
         $deadline = now()->getTimestamp() + $budget;
-
-        if (StartAgentTurn::isCancelled($session)) {
-            return $this->finishCancelled($session, $context);
-        }
-
-        $latestUserPrompt = (string) ($session->chatMessages()
-            ->where('role', 'user')
-            ->latest('id')
-            ->value('isi') ?? '');
-
-        if (preg_match('/^\/(?:plan|artex)(?:\s+(.*))?$/is', trim($latestUserPrompt), $matches) === 1) {
-            return $this->runPlannerCommand($session, $context, trim((string) ($matches[1] ?? '')));
-        }
 
         $messages = [
             ['role' => 'system', 'content' => $this->systemPrompt($context, $session)],
@@ -261,7 +246,7 @@ class AgentLoop
     }
 
     /**
-     * Handle `/plan` or `/artex` slash commands using SessionPlanner (OWASP WSTG),
+     * Handle the `/plan` slash command using SessionPlanner (OWASP WSTG),
      * saving the structured plan into `pending_plan` for Client approval.
      */
     private function runPlannerCommand(ChatSession $session, ToolContext $context, string $objective): ChatMessage

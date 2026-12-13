@@ -1,15 +1,14 @@
 <?php
 
-namespace App\Services\Artex;
+namespace App\Services\Agent;
 
 use App\Models\ChatSession;
 use App\Models\Finding;
 use App\Models\ToolCall as ToolCallRecord;
-use App\Services\Agent\ToolExecutor;
 use Illuminate\Support\Collection;
 
 /**
- * Builds the ARTEX Dual-Graph (Asset Graph + Exploration Graph) directly from
+ * Builds the session Dual-Graph (Asset Graph + Exploration Graph) directly from
  * a ChatSession's real target, scans, tool_calls, findings, and pending_plan
  * without requiring separate graph database tables.
  */
