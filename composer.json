@@ -12,10 +12,11 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
+        "filament/filament": "^4.0",
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
-        "livewire/livewire": "^3.6.4",
+        "livewire/livewire": "^3.8.12",
         "livewire/volt": "^1.7.0",
         "nativephp/desktop": "^2.3",
         "spatie/laravel-permission": "^8.3"
