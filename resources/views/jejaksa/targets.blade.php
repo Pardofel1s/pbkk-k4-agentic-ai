@@ -94,14 +94,19 @@
                     <h2 class="mt-4 font-semibold">{{ $item->isVerified() && $hostReason === null ? 'Siap diuji' : 'Belum bisa diuji' }}</h2>
                     <p class="mt-3 text-sm leading-7 muted">
                         @if(! $item->isVerified())
-                            Target ini ditolak pada alur verifikasi lama, jadi belum bisa dipindai.
+                            Target ini belum aktif untuk pemindaian.
                         @elseif($hostReason === null)
-                            Host target ada di whitelist. Tool hanya mengirim request ke host target dan domain dalam scope.
+                            Host target aktif di daftar izin lokal. Tool hanya mengirim request ke host target dan domain dalam scope.
                         @else
-                            {{ $hostReason }} Scan dan agent AI ditolak sampai host ini aktif di whitelist.
+                            {{ $hostReason }} Aktifkan kembali host ini di halaman Pengaturan untuk memindai.
                         @endif
                     </p>
-                    <button type="button" wire:click="$set('tab', 'scope')" class="btn-secondary mt-5">Tinjau scope</button>
+                    <div class="mt-5 flex flex-wrap gap-2">
+                        <button type="button" wire:click="$set('tab', 'scope')" class="btn-secondary">Tinjau scope</button>
+                        @if($hostReason !== null)
+                            <a href="{{ route('settings') }}" class="btn-ghost" wire:navigate>Buka Pengaturan</a>
+                        @endif
+                    </div>
                 </div>
             </div>
         @elseif($tab === 'scope')
@@ -139,14 +144,15 @@
                 @if($canEdit)
                     <form wire:submit="addAccount" class="panel p-6 space-y-4">
                         <h2 class="font-semibold">Tambah akun uji</h2>
-                        <p class="text-xs muted">Gunakan akun khusus pengujian di lingkungan staging, bukan akun nasabah sungguhan.</p>
+                        <p class="text-xs muted">Gunakan akun khusus pengujian di lingkungan staging, bukan akun pengguna sungguhan.</p>
                         <div class="field">
-                            <label for="account-role">Role pada aplikasi target</label>
-                            <select id="account-role" wire:model="accountForm.label_role">
-                                <option value="nasabah">Nasabah</option>
-                                <option value="mitra">Mitra</option>
-                                <option value="admin">Admin</option>
-                            </select>
+                            <label for="account-role">Label peran pada aplikasi target</label>
+                            <input id="account-role" wire:model="accountForm.label_role" required maxlength="50" list="account-role-suggestions" placeholder="Contoh: user, admin, editor">
+                            <datalist id="account-role-suggestions">
+                                <option value="user"></option>
+                                <option value="admin"></option>
+                                <option value="editor"></option>
+                            </datalist>
                         </div>
                         <div class="field"><label for="account-user">Username</label><input id="account-user" wire:model="accountForm.username" required maxlength="100" autocomplete="off"></div>
                         <div class="field"><label for="account-password">Password</label><input id="account-password" type="password" wire:model="accountForm.password" required autocomplete="new-password"></div>

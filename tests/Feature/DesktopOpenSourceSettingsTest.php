@@ -152,3 +152,32 @@ describe('in-app tool and host toggles for desktop personalisation', function ()
             ->and($host->refresh()->is_active)->toBeTrue();
     });
 });
+
+describe('NativePHP desktop auto-login and streamlined chrome', function () {
+    it('auto-logs in the local desktop user when running inside NativePHP while keeping web auth intact', function () {
+        config(['nativephp-internal.running' => false]);
+        $this->get('/dashboard')->assertRedirect('/login');
+
+        config(['nativephp-internal.running' => true]);
+        $this->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Pengguna Lokal')
+            ->assertDontSee('Pengguna & akses');
+
+        $local = User::query()->where('email', App\Http\Middleware\AutoLoginDesktopUser::LOCAL_EMAIL)->sole();
+        $this->assertAuthenticatedAs($local);
+        expect($local->can('chat.use'))->toBeTrue()
+            ->and($local->can('scans.run'))->toBeTrue();
+    });
+
+    it('respects explicit logout in desktop mode so users can still reach /login', function () {
+        config(['nativephp-internal.running' => true]);
+        $this->get('/dashboard')->assertOk();
+
+        app(App\Livewire\Actions\Logout::class)();
+
+        $this->assertGuest();
+        expect(session('desktop_logged_out'))->toBeTrue();
+        $this->get('/dashboard')->assertRedirect('/login');
+    });
+});

@@ -42,7 +42,7 @@ new #[Layout('layouts.app')] class extends Component {
     #[Url(except: '')] public string $filter = '';
     public string $notice = '';
     public array $targetForm = ['nama' => '', 'base_url' => '', 'lingkungan' => 'staging', 'include' => '', 'exclude' => '', 'confirm_ownership' => false];
-    public array $accountForm = ['label_role' => 'nasabah', 'username' => '', 'password' => ''];
+    public array $accountForm = ['label_role' => 'user', 'username' => '', 'password' => ''];
     public array $profileForm = ['nama' => '', 'tipe' => 'quick', 'deskripsi' => '', 'tools' => []];
     public array $llmForm = [
         'base_url' => '',
@@ -223,6 +223,7 @@ new #[Layout('layouts.app')] class extends Component {
             'openFindings' => $open,
             'reportCount' => Report::query()->whereHas('scan', fn (Builder $q) => $q->whereIn('target_id', $this->visibleTargets()->select('id')))->count(),
             'recentScans' => $this->visibleScans()->latest('id')->take(5)->get(),
+            'hasAiReady' => app(LlmConfig::class)->hasApiKey() || app(LlmConfig::class)->ollamaEnabled(),
         ];
     }
 
@@ -364,7 +365,7 @@ new #[Layout('layouts.app')] class extends Component {
         $target = $this->item();
         Gate::authorize('update', $target);
         $data = $this->validate([
-            'accountForm.label_role' => ['required', Rule::in(['nasabah', 'mitra', 'admin'])],
+            'accountForm.label_role' => ['required', 'string', 'max:50'],
             'accountForm.username' => ['required', 'string', 'max:100'],
             'accountForm.password' => ['required', 'string', 'max:255'],
         ])['accountForm'];
@@ -375,7 +376,7 @@ new #[Layout('layouts.app')] class extends Component {
             'encrypted_password' => $data['password'],
         ]);
 
-        $this->accountForm = ['label_role' => 'nasabah', 'username' => '', 'password' => ''];
+        $this->accountForm = ['label_role' => 'user', 'username' => '', 'password' => ''];
         $this->notice = 'Akun uji disimpan. Password disimpan terenkripsi dan tidak ditampilkan lagi.';
     }
 

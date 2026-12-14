@@ -16,5 +16,9 @@ class Logout
 
         Session::invalidate();
         Session::regenerateToken();
+
+        if ((bool) config('nativephp-internal.running', false)) {
+            Session::put('desktop_logged_out', true);
+        }
     }
 }
