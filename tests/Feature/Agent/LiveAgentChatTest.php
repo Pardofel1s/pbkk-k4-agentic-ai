@@ -355,3 +355,40 @@ it('cancels only active scans of the session and never overwrites a finished one
     expect($completed->fresh()->status)->toBe(Scan::COMPLETED)
         ->and($running->fresh()->status)->toBe(Scan::CANCELLED);
 });
+
+it('runs two approved steps of one tool on their own URLs and shows each URL in Progres', function () {
+    $user = agentClient();
+    $target = demoTarget($user);
+    $step = fn (string $id, string $path): array => ['id' => $id, 'tool_name' => 'check_security_headers', 'arguments' => ['url' => "http://localhost:8000{$path}"], 'url' => "http://localhost:8000{$path}", 'registered' => true, 'denied_by_path' => null, 'approved' => true];
+    $session = ChatSession::factory()->for($user)->create(['target_id' => $target->id, 'pending_plan' => [
+        'status' => 'awaiting_approval',
+        'steps' => [$step('call_login', '/login'), $step('call_admin', '/admin')],
+    ]]);
+    $session->chatMessages()->create(['role' => 'user', 'isi' => 'Cek header /login dan /admin']);
+    Http::fake([
+        '*/chat/completions' => Http::response(['choices' => [['message' => ['role' => 'assistant', 'content' => 'Login tanpa CSP, admin tanpa HSTS.']]]]),
+        'localhost:8000/login' => Http::response('ok', 200, ['Strict-Transport-Security' => 'max-age=1']),
+        'localhost:8000/admin' => Http::response('ok', 200, ['Content-Security-Policy' => "default-src 'self'"]),
+    ]);
+
+    $this->actingAs($user);
+    $chat = Volt::test('agent.chat')->call('selectSession', $session->id)->call('approvePlan');
+
+    $scan = $session->scans()->sole();
+    expect($scan->status)->toBe(Scan::COMPLETED)
+        ->and($scan->toolCalls()->pluck('parameter')->all())->toBe([['url' => 'http://localhost:8000/login'], ['url' => 'http://localhost:8000/admin']]);
+    // One request per step, plus the summary; each URL exactly once.
+    Http::assertSentCount(3);
+    foreach (['/login', '/admin'] as $path) {
+        Http::assertSent(fn ($request): bool => $request->url() === "http://localhost:8000{$path}");
+    }
+
+    // The summary got each step's own result, not "not run by the scan".
+    $summaryRequest = collect(Http::recorded())->map(fn ($pair) => $pair[0])->first(fn ($request): bool => str_contains($request->url(), 'chat/completions'));
+    $toolMessages = collect($summaryRequest->data()['messages'])->where('role', 'tool')->pluck('content', 'tool_call_id');
+    expect($toolMessages['call_login'])->toContain('Strict-Transport-Security: max-age=1')
+        ->and($toolMessages['call_admin'])->toContain('Content-Security-Policy:')
+        ->and($toolMessages->implode(' '))->not->toContain('tidak dijalankan oleh scan');
+
+    $chat->call('switchTab', 'progress')->assertSee('http://localhost:8000/login')->assertSee('http://localhost:8000/admin');
+});
