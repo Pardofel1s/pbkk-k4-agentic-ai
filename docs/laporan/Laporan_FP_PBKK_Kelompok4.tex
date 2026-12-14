@@ -23,6 +23,8 @@
 % Penanda bagian yang belum diisi. Cari "TODO" sebelum dikumpulkan.
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 % \gambar{file}{lebar (0-1)}{keterangan}: kalau file belum ada di images/, tampil kotak penanda.
+% \sbimg{file}: gambar sel storyboard; kalau file belum ada, tampil kotak penanda.
+\newcommand{\sbimg}[1]{\IfFileExists{images/#1}{\raisebox{\dimexpr-\height+1.1ex}{\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=78mm]{#1}}}}{\raisebox{\dimexpr-\height+1.1ex}{\fbox{\parbox[c][3cm][c]{72mm}{\centering\textcolor{red}{\textit{[Gambar belum ada: images/#1]}}}}}}}
 \newcommand{\gambar}[3]{\begin{figure}[H]\centering\IfFileExists{images/#1}{\fbox{\includegraphics[width=#2\linewidth,height=0.78\textheight,keepaspectratio]{#1}}}{\fbox{\parbox[c][4cm][c]{0.8\linewidth}{\centering\textcolor{red}{\textit{[Gambar belum ada: images/#1]}}}}}\caption{#3}\end{figure}}
 
 \begin{document}
@@ -52,56 +54,75 @@ Jejaksa adalah aplikasi asisten AI yang dapat memanggil \textit{tools} secara ot
 
 Aplikasi dibangun dengan Laravel 13, Livewire 3, Spatie Permission untuk RBAC, dan antrean (\textit{queue}) Laravel. Aplikasi dikemas sebagai aplikasi desktop dengan NativePHP. LLM yang dipakai adalah \texttt{qwen3:14b} melalui Ollama lokal, dengan cadangan Senopati LLM Gateway ITS. Keduanya memakai format API yang kompatibel dengan OpenAI, termasuk \textit{function calling}.
 
+Aplikasi memiliki dua area yang terpisah. Client memakai \textit{workspace} (\texttt{/login}, \texttt{/agent}, \texttt{/targets}, \texttt{/scans}, dan seterusnya) untuk mengelola target, mengobrol dengan agent, dan membaca temuan. Admin memakai Portal Admin berbasis Filament 4 (\texttt{/admin}) untuk dashboard statistik, katalog tool, \textit{whitelist} host, dan daftar pengguna. Akun Admin ditolak di \texttt{/login} dan dialihkan ke \texttt{/admin} bila membuka halaman Client.
+
 \subsection{Batas Keamanan}
-Karena tool mengirim permintaan ke server sungguhan, setiap tool hanya boleh menyentuh target milik pengguna. Host target harus terdaftar di \textit{whitelist} (tabel \texttt{allowed\_hosts}) yang dikelola Admin, dan setiap URL yang diberikan LLM diperiksa lagi oleh tool sebelum permintaan dikirim.
+Karena tool mengirim permintaan ke server sungguhan, setiap tool hanya boleh menyentuh target milik pengguna. Host target harus terdaftar di \textit{whitelist} (tabel \texttt{allowed\_hosts}) yang dikelola Admin, dan setiap URL yang diberikan LLM diperiksa lagi oleh tool sebelum permintaan dikirim. Selain itu, LLM tidak pernah menjalankan tool sendiri: setiap \textit{tool call} yang diminta LLM disimpan dulu sebagai rencana, dan tool baru berjalan setelah Client menyetujui rencana tersebut. Client juga dapat memasang \textit{deny-path} pada sesi agar path tertentu (misalnya \path{/admin}) tidak pernah diuji.
 
 % =====================================================================
 \section{Diagram Alur Data: Prompt, Keputusan LLM, dan Pemanggilan Tool}
-Gambar~\ref{fig:alur} menunjukkan perjalanan satu prompt dari pengguna sampai jawaban akhir. Kotak abu-abu adalah data yang disimpan ke database.
+Gambar~\ref{fig:alur} menunjukkan perjalanan satu prompt dari Client sampai jawaban akhir. Kotak oranye adalah titik keputusan, dan kotak abu-abu adalah data yang disimpan ke database. Keputusan pertama diambil LLM (perlu tool atau tidak), sedangkan keputusan kedua diambil Client (rencana tool disetujui atau tidak).
 
 \begin{figure}[H]\centering
 \begin{tikzpicture}[
-  node distance=5mm and 6mm, font=\footnotesize,
-  proc/.style={draw,rounded corners,fill=teal!8,align=center,text width=34mm,minimum height=9mm},
-  dec/.style={draw,diamond,aspect=2.2,fill=orange!12,align=center,inner sep=1pt,text width=22mm},
-  db/.style={draw,fill=black!8,align=center,text width=27mm,minimum height=7mm},
+  node distance=4mm and 7mm, font=\scriptsize,
+  proc/.style={draw,rounded corners,fill=teal!8,align=center,text width=44mm,minimum height=8mm},
+  side/.style={draw,rounded corners,fill=teal!8,align=center,text width=26mm,minimum height=8mm},
+  dec/.style={draw,diamond,aspect=2.6,fill=orange!12,align=center,inner sep=0pt,text width=24mm},
+  db/.style={draw,fill=black!8,align=center,text width=28mm,minimum height=7mm},
   arr/.style={-{Stealth[length=2mm]},thick}]
-\node[proc] (ui) {Pengguna menulis prompt di halaman \texttt{/agent} (Livewire)};
+\node[proc] (ui) {Client menulis prompt di \texttt{/agent} (Livewire)};
 \node[proc,below=of ui] (start) {\texttt{StartAgentTurn}: cek izin, validasi prompt, kunci sesi};
-\node[proc,below=of start] (job) {Job \texttt{RunAgentTurn} di antrean: cek izin ulang};
+\node[proc,below=of start] (job) {Job \texttt{RunAgentTurn} (antrean): cek izin ulang, jalankan \texttt{AgentLoop}};
 \node[proc,below=of job] (llm) {\texttt{AgentLoop} mengirim \textit{system prompt}, riwayat, dan skema tool ke LLM};
-\node[dec,below=7mm of llm] (d) {Keputusan LLM: ada \textit{tool call}?};
-\node[proc,below=8mm of d] (exec) {\texttt{ToolExecutor} menjalankan tool (validasi argumen dan cakupan target)};
-\node[proc,right=12mm of d] (ans) {Jawaban teks akhir ditampilkan ke pengguna};
-\node[db,right=8mm of start] (m1) {\texttt{chat\_messages} (role \texttt{user})};
-\node[db,right=8mm of exec] (tc) {\texttt{tool\_calls} (parameter, hasil, status)};
-\node[db,above=of ans] (m2) {\texttt{chat\_messages} (role \texttt{assistant})};
-\node[draw,dashed,align=center,text width=30mm,right=8mm of job] (prov) {Ollama lokal\\(utama)\\[2pt]Senopati ITS\\(cadangan)};
+\node[dec,below=5mm of llm] (d) {Keputusan LLM:\\ada \textit{tool call}?};
+\node[proc,below=5mm of d] (plan) {Tool call disimpan sebagai rencana (tool + argumen); belum ada tool yang berjalan};
+\node[dec,below=5mm of plan] (d2) {Keputusan Client:\\rencana disetujui?};
+\node[proc,below=5mm of d2] (scan) {\texttt{approvePlan} $\rightarrow$ \texttt{StartScan}: buat Scan, antrekan \texttt{RunScan} lalu \texttt{RunAgentTurn}};
+\node[proc,below=of scan] (run) {\texttt{RunScan}: \texttt{ToolExecutor} menjalankan tiap langkah (validasi argumen dan cakupan target)};
+\node[proc,below=of run] (sum) {\texttt{AgentLoop}: hasil tool dikirim ke LLM sebagai pesan \texttt{role = tool}, tanpa skema tool};
+\node[proc,below=of sum] (fin) {Jawaban akhir beserta bukti ditampilkan ke Client};
+\node[side,left=of d] (ans) {Jawaban teks langsung};
+\node[db,below=of ans] (m0) {\texttt{chat\_messages} (\texttt{assistant})};
+\node[side,left=of d2] (rej) {Rencana dihapus, tidak ada tool yang berjalan};
+\node[db,right=of start] (m1) {\texttt{chat\_messages} (\texttt{user})};
+\node[draw,dashed,align=center,text width=28mm,right=of llm] (prov) {LLM: Ollama lokal (utama), Senopati ITS (cadangan)};
+\node[db,right=of plan] (pp) {\texttt{chat\_sessions}\\(\texttt{pending\_plan})};
+\node[db,right=of run] (tc) {\texttt{tool\_calls}, \texttt{findings} (per \texttt{scan\_id})};
+\node[db,right=of fin] (m2) {\texttt{chat\_messages} (\texttt{assistant}),\\\texttt{tool\_calls}\\(\texttt{chat\_message\_id})};
 \draw[arr] (ui) -- (start);
 \draw[arr] (start) -- (job);
 \draw[arr] (job) -- (llm);
 \draw[arr] (llm) -- (d);
-\draw[arr] (d) -- node[right]{ya} (exec);
+\draw[arr] (d) -- node[right]{ya} (plan);
 \draw[arr] (d) -- node[above]{tidak} (ans);
-\draw[arr] (exec.west) -- ++(-10mm,0) |- node[pos=.25,left,align=right]{hasil tool\\(role \texttt{tool})} (llm.west);
+\draw[arr] (plan) -- (d2);
+\draw[arr] (d2) -- node[right]{setuju} (scan);
+\draw[arr] (d2) -- node[above]{tolak} (rej);
+\draw[arr] (scan) -- (run);
+\draw[arr] (run) -- (sum);
+\draw[arr] (sum) -- (fin);
+\draw[arr,dashed,<->] (llm) -- (prov);
 \draw[arr,dashed] (start) -- (m1);
-\draw[arr,dashed] (exec) -- (tc);
-\draw[arr,dashed] (ans) -- (m2);
-\draw[arr,dashed,<->] (llm.east) -- (prov.south west);
+\draw[arr,dashed] (ans) -- (m0);
+\draw[arr,dashed] (plan) -- (pp);
+\draw[arr,dashed] (run) -- (tc);
+\draw[arr,dashed] (fin) -- (m2);
 \end{tikzpicture}
 \caption{Alur data dari prompt pengguna, keputusan LLM, hingga pemanggilan tool}\label{fig:alur}
 \end{figure}
 
 \subsection{Penjelasan Setiap Langkah}
 \begin{enumerate}
-\item \textbf{Prompt masuk.} Pengguna memilih target dan menulis prompt di halaman \texttt{/agent}. Komponen Livewire memanggil \texttt{StartAgentTurn::handle()}.
-\item \textbf{Pemeriksaan awal.} \texttt{StartAgentTurn} memastikan pengguna pemilik sesi chat (izin \texttt{chat.use}) dan boleh memindai target (izin \texttt{scans.run}, lewat \texttt{ScanPolicy}). Prompt divalidasi (wajib, maksimal 4.000 karakter). Sesi dikunci dengan \textit{cache lock} sehingga prompt kedua ditolak selama giliran pertama masih berjalan. Prompt disimpan sebagai \texttt{chat\_messages} dengan \texttt{role = user}, lalu job \texttt{RunAgentTurn} dimasukkan ke antrean.
+\item \textbf{Prompt masuk.} Client memilih target dan menulis prompt di halaman \texttt{/agent}. Satu sesi chat terikat ke satu target (kolom \texttt{chat\_sessions.target\_id}). Komponen Livewire memanggil \texttt{StartAgentTurn::handle()} dengan \texttt{requireApproval = true}.
+\item \textbf{Pemeriksaan awal.} \texttt{StartAgentTurn} memastikan pengguna pemilik sesi chat dan boleh memindai target (lewat \texttt{ChatSessionPolicy} dan \texttt{ScanPolicy}). Sesi yang sudah terikat ke target lain ditolak. Prompt divalidasi (wajib, maksimal 4.000 karakter). Sesi dikunci dengan \textit{cache lock} sehingga prompt kedua ditolak selama giliran pertama masih berjalan. Prompt disimpan sebagai \texttt{chat\_messages} dengan \texttt{role = user}, lalu job \texttt{RunAgentTurn} dimasukkan ke antrean.
 \item \textbf{Job di latar belakang.} Worker antrean menjalankan \texttt{RunAgentTurn}, yang memeriksa izin dan status target sekali lagi karena keduanya bisa berubah selama job menunggu. Job tidak diulang otomatis (\texttt{\$tries = 1}) agar tool tidak berjalan dua kali.
-\item \textbf{Permintaan ke LLM.} \texttt{AgentLoop} menyusun pesan: \textit{system prompt} (peran asisten DAST, nama dan URL target, larangan menyentuh host lain, jawab dalam bahasa Indonesia), 20 pesan terakhir sesi, dan skema JSON semua tool yang aktif dengan \texttt{tool\_choice = auto}. \texttt{LlmClient} mengirimnya ke Ollama. Bila Ollama gagal terhubung, \textit{timeout}, atau membalas HTTP 5xx, permintaan dialihkan ke Senopati.
-\item \textbf{Keputusan LLM.} Bila balasan LLM berupa teks biasa, teks itu disimpan sebagai pesan \texttt{assistant} dan giliran selesai. Bila balasan berisi \textit{tool call}, pesan \texttt{assistant} tetap disimpan sebagai induk, lalu setiap tool call dijalankan.
-\item \textbf{Pemanggilan tool.} \texttt{ToolExecutor} mencari tool di \texttt{ToolRegistry}, memastikan tool aktif di tabel \texttt{tools}, dan mencatat baris \texttt{tool\_calls} berstatus \texttt{running}. Tool memvalidasi argumen dari LLM dan menolak URL di luar cakupan target. Hasilnya dicatat sebagai \texttt{success} atau \texttt{failed}. \texttt{ToolExecutor} tidak pernah melempar \textit{exception}: kegagalan pun dikembalikan ke LLM sebagai teks agar LLM dapat menjelaskannya.
-\item \textbf{Hasil kembali ke LLM.} Setiap hasil tool dikirim sebagai pesan \texttt{role = tool} dengan \texttt{tool\_call\_id} yang sama dengan permintaannya, lalu LLM ditanya lagi (kembali ke langkah 4).
-\item \textbf{Batas putaran.} Satu giliran dibatasi 5 langkah LLM (\texttt{LLM\_MAX\_STEPS}) dan 420 detik (\texttt{LLM\_TURN\_TIMEOUT}). LLM hanya dipanggil bila sisa waktu cukup untuk satu permintaan penuh, dan tool hanya dijalankan bila sisa waktu minimal 120 detik. Bila batas tercapai, agent menulis pesan yang meminta pengguna mempersempit permintaan.
+\item \textbf{Permintaan ke LLM.} \texttt{AgentLoop} menyusun pesan: \textit{system prompt} (peran asisten DAST, nama dan URL target, larangan menyentuh host lain, jawab dalam bahasa Indonesia), 20 pesan terakhir sesi, dan skema JSON semua tool yang aktif dengan \texttt{tool\_choice = auto}. \texttt{LlmClient} mengirimnya ke Ollama. Bila Ollama gagal terhubung, \textit{timeout}, atau membalas HTTP 5xx, permintaan dialihkan ke Senopati. Prompt yang diawali \texttt{/plan} tidak dikirim apa adanya: \texttt{SessionPlanner} meminta LLM menyusun rencana terstruktur berdasarkan pilar OWASP WSTG.
+\item \textbf{Keputusan LLM.} Bila balasan LLM berupa teks biasa, teks itu disimpan sebagai pesan \texttt{assistant} dan giliran selesai. Bila balasan berisi \textit{tool call}, \texttt{AgentLoop::proposePlan()} \emph{tidak} menjalankan tool. Setiap tool call disimpan sebagai langkah (nama tool, argumen, URL) di kolom \texttt{chat\_sessions.pending\_plan}, lalu usulan rencana ditampilkan di chat. Langkah yang tool-nya tidak terdaftar atau URL-nya terkena \textit{deny-path} sesi otomatis ditandai tidak disetujui.
+\item \textbf{Keputusan Client.} Client dapat memilih langkah mana yang dijalankan. Bila rencana ditolak, \texttt{pending\_plan} dikosongkan dan tidak ada tool yang berjalan. Bila disetujui, \texttt{StartAgentTurn::approvePlan()} memilih profil scan yang memuat semua tool tersebut, lalu \texttt{StartScan} membuat baris \texttt{scans} (dengan \texttt{chat\_session\_id}) dan menyusun rantai job (\texttt{Bus::chain}): \texttt{RunScan} lebih dulu, kemudian \texttt{RunAgentTurn} untuk ringkasan.
+\item \textbf{Pemanggilan tool.} \texttt{RunScan} memeriksa ulang izin dan \textit{whitelist} host, lalu menjalankan maksimal 5 langkah, masing-masing dengan argumennya sendiri. \texttt{ToolExecutor} mencari tool di \texttt{ToolRegistry}, memastikan tool aktif di tabel \texttt{tools}, dan mencatat baris \texttt{tool\_calls} berstatus \texttt{running}. Tool memvalidasi argumen dan menolak URL di luar cakupan target. Hasilnya dicatat sebagai \texttt{success} atau \texttt{failed}, dan \texttt{FindingRules} mengubah output tool menjadi baris \texttt{findings}. Sebelum setiap langkah, \texttt{RunScan} memeriksa apakah scan sudah dibatalkan Client.
+\item \textbf{Hasil kembali ke LLM.} \texttt{AgentLoop::runApprovedPlan()} tidak memanggil tool lagi. Ia membaca \texttt{tool\_calls} milik scan tersebut dan mengirim setiap hasil sebagai pesan \texttt{role = tool} dengan \texttt{tool\_call\_id} yang sama dengan langkah rencananya. Output tool dibungkus penanda bukti tidak tepercaya (\texttt{PromptInjectionGuard}) agar teks dari halaman target tidak dianggap instruksi oleh LLM. LLM dipanggil tanpa skema tool sehingga hanya bisa menjawab dengan teks.
+\item \textbf{Jawaban akhir dan batas.} Jawaban LLM disimpan sebagai pesan \texttt{assistant}, dan baris \texttt{tool\_calls} yang menjadi dasarnya ditautkan ke pesan itu lewat \texttt{chat\_message\_id} sehingga setiap jawaban memiliki bukti. Satu giliran dibatasi 5 langkah LLM (\texttt{LLM\_MAX\_STEPS}) dan 420 detik (\texttt{LLM\_TURN\_TIMEOUT}). Tombol \textit{Batalkan} menghentikan agent dan scan yang sedang berjalan.
 \end{enumerate}
 
 % =====================================================================
@@ -172,7 +193,9 @@ Sensitive files for https://app.example.test:
 \end{lstlisting}
 
 \subsection{Pencatatan Setiap Pemanggilan}
-Ketiga tool di atas, dan tool lainnya, dicatat dengan cara yang sama oleh \texttt{ToolExecutor} di tabel \texttt{tool\_calls}: argumen dari LLM di kolom \texttt{parameter}, output di \texttt{hasil}, status \texttt{running}/\texttt{success}/\texttt{failed}, dan alasan kegagalan di \texttt{error\_msg} (misalnya argumen tidak valid atau tool dimatikan Admin).
+Ketiga tool di atas, dan tool lainnya, dicatat dengan cara yang sama oleh \texttt{ToolExecutor} di tabel \texttt{tool\_calls}: argumen dari rencana LLM di kolom \texttt{parameter}, output di \texttt{hasil}, status \texttt{running}/\texttt{success}/\texttt{failed}, dan alasan kegagalan di \texttt{error\_msg} (misalnya argumen tidak valid atau tool dimatikan Admin). Client dapat membaca catatan ini di halaman \textit{Detail eksekusi tool}. Gambar~\ref{fig:eksekusi} diambil dari scan sungguhan ke target milik tim (\texttt{sch-schemacrypt.vercel.app}) dengan profil \textit{Web Lengkap}. Pada gambar itu terlihat input \texttt{\{"url": ...\}} dan output \texttt{check\_security\_headers}: HSTS sudah dipasang, sedangkan CSP, \path{X-Frame-Options}, dan tiga header lain tidak ada.
+
+\gambar{ss-eksekusi-tool.png}{0.95}{Argumen dan output tool pada scan nyata (halaman Detail eksekusi tool)\label{fig:eksekusi}}
 
 % =====================================================================
 \section{ERD Database Sesi Chat dan Log}
@@ -183,12 +206,12 @@ Gambar~\ref{fig:erd} menampilkan tabel yang menyimpan sesi chat dan log. Tabel l
   ent/.style={font=\scriptsize\ttfamily,draw,rectangle split,rectangle split parts=2,rectangle split part fill={teal!20,white},align=left,text width=40mm,inner sep=3pt},
   rel/.style={thick}]
 \node[ent] (users) at (0,0) {\textbf{users}\nodepart{two}\underline{id}\\name, email, password};
-\node[ent] (sess) at (6.2,0) {\textbf{chat\_sessions}\nodepart{two}\underline{id}\\user\_id (FK users)\\judul, model\_llm\\created\_at, updated\_at};
+\node[ent] (sess) at (6.2,0) {\textbf{chat\_sessions}\nodepart{two}\underline{id}\\user\_id (FK users)\\target\_id (FK targets, null)\\judul, model\_llm\\pending\_plan (json, null)\\deny\_paths (json, null)};
 \node[ent] (msg) at (6.2,-3.4) {\textbf{chat\_messages}\nodepart{two}\underline{id}\\chat\_session\_id (FK)\\role (user/assistant)\\isi, created\_at};
 \node[ent] (tc) at (6.2,-7.2) {\textbf{tool\_calls}\nodepart{two}\underline{id}\\chat\_message\_id (FK, null)\\tool\_id (FK tools)\\scan\_id (FK scans, null)\\loggable\_type, loggable\_id\\parameter (json), hasil (json)\\status, error\_msg};
 \node[ent] (tools) at (0,-7.2) {\textbf{tools}\nodepart{two}\underline{id}\\nama (unik), deskripsi\\status (aktif)};
 \node[ent] (logs) at (0,-3.4) {\textbf{chat\_logs}\nodepart{two}\underline{id}\\user\_id (FK users)\\prompt, ai\_response\\model\_used\\prompt\_tokens, completion\_tokens\\total\_tokens, created\_at};
-\node[ent] (scans) at (11.4,-7.2) {\textbf{scans}\nodepart{two}\underline{id}\\target\_id (FK), status\\started\_at, finished\_at};
+\node[ent] (scans) at (11.4,-7.2) {\textbf{scans}\nodepart{two}\underline{id}\\target\_id (FK)\\chat\_session\_id (FK, null)\\status, progress\\started\_at, finished\_at};
 \node[ent] (targets) at (11.4,-3.4) {\textbf{targets}\nodepart{two}\underline{id}\\user\_id (FK), nama\\base\_url, lingkungan};
 \draw[rel] (users) -- node[above]{1 : N} (sess);
 \draw[rel] (users) -- node[left]{1 : N} (logs);
@@ -198,6 +221,8 @@ Gambar~\ref{fig:erd} menampilkan tabel yang menyimpan sesi chat dan log. Tabel l
 \draw[rel] (scans) -- node[above]{1 : N} (tc);
 \draw[rel] (targets) -- node[right]{1 : N} (scans);
 \draw[rel,dashed] (tc.north east) -- node[above,sloped]{loggable} (targets.south west);
+\draw[rel] (sess.east) -- node[above,sloped]{N : 1} (targets.north);
+\draw[rel] (scans.east) -- ++(3mm,0) |- node[pos=.25,right]{N : 1} ([yshift=4mm]sess.east);
 \end{tikzpicture}
 \caption{ERD tabel sesi chat dan log}\label{fig:erd}
 \end{figure}
@@ -205,14 +230,15 @@ Gambar~\ref{fig:erd} menampilkan tabel yang menyimpan sesi chat dan log. Tabel l
 \begin{table}[H]\centering\caption{Fungsi tabel sesi chat dan log}
 \begin{tabularx}{\linewidth}{lY}\toprule
 \textbf{Tabel} & \textbf{Isi dan relasi}\\\midrule
-\texttt{chat\_sessions} & Satu percakapan milik satu pengguna, dengan judul dan model LLM yang dipakai. Terhapus bersama penggunanya (\textit{cascade}).\\
+\texttt{chat\_sessions} & Satu percakapan milik satu pengguna, dengan judul dan model LLM yang dipakai. Terikat ke satu target (\texttt{target\_id}). Kolom \texttt{pending\_plan} menyimpan rencana tool yang menunggu persetujuan Client (status, langkah, argumen, pesan asli LLM), dan \texttt{deny\_paths} menyimpan path yang dilarang diuji. Terhapus bersama penggunanya (\textit{cascade}).\\
+\texttt{scans} & Satu kali pemindaian. Kolom \texttt{chat\_session\_id} menautkan scan yang lahir dari rencana yang disetujui ke sesi chat asalnya, sehingga progres, temuan, dan laporan scan tampil di sesi itu.\\
 \texttt{chat\_messages} & Pesan dalam sesi, berurutan menurut \texttt{id}: prompt pengguna (\texttt{user}) dan jawaban atau langkah agent (\texttt{assistant}). Riwayat untuk LLM diambil dari sini.\\
-\texttt{tool\_calls} & Log setiap pemanggilan tool: pesan agent yang memintanya, tool yang dipakai, argumen, hasil, status, dan galat. \texttt{chat\_message\_id} boleh kosong untuk tool yang dijalankan scan otomatis tanpa chat. Kolom polimorfik \texttt{loggable} menunjuk target yang diuji.\\
+\texttt{tool\_calls} & Log setiap pemanggilan tool: scan yang menjalankannya, tool yang dipakai, argumen, hasil, status, dan galat. \texttt{chat\_message\_id} diisi dengan jawaban agent yang memakai hasil tool itu sebagai bukti, dan boleh kosong untuk scan biasa tanpa chat. Kolom polimorfik \texttt{loggable} menunjuk target yang diuji.\\
 \texttt{tools} & Katalog tool. \texttt{nama} sama dengan \texttt{Tool::name()}. Admin dapat mematikan tool lewat kolom \texttt{status}, dan tool yang tercatat di \texttt{tool\_calls} tidak bisa dihapus (\textit{restrict}).\\
 \texttt{chat\_logs} & Log endpoint API \texttt{POST /api/chat-ai} (tanpa tool): prompt, jawaban, model yang dipakai, dan jumlah token. \texttt{id}-nya dikembalikan sebagai \texttt{session\_id} pada respons API.\\
 \bottomrule\end{tabularx}\end{table}
 
-\gambar{erd.png}{1}{ERD lengkap aplikasi Jejaksa (tabel \texttt{chat\_logs} digambar terpisah pada Gambar~\ref{fig:erd})\label{fig:erd-lengkap}}
+\gambar{erd.png}{1}{ERD lengkap aplikasi Jejaksa. Kolom tautan sesi--target--scan tercantum pada kotak catatan \textit{chat\_sessions \& scans}. Tabel \texttt{chat\_logs} digambar pada Gambar~\ref{fig:erd}\label{fig:erd-lengkap}}
 
 % =====================================================================
 \section{Pembagian Tugas Anggota Kelompok}
@@ -222,19 +248,68 @@ Gambar~\ref{fig:erd} menampilkan tabel yang menyimpan sesi chat dan log. Tabel l
 Rhea Debora Sianturi & 5025241089 & \textbf{Studi kasus}: menyusun studi kasus pengujian keamanan aplikasi web (DAST) yang menjadi dasar rancangan Jejaksa.\\
 Adrian Afzal Zaidana (@build-zaidana) & 5025241151 & \textbf{BE-2: LLM, tool, dan antrean} (\texttt{app/Services/}, \texttt{app/Tools/}, \texttt{app/Jobs/}): \texttt{LlmClient} dengan cadangan Ollama/Senopati, \texttt{AgentLoop}, \texttt{ToolExecutor}, tool DAST, dan persetujuan rencana AI.\\
 Kamal Zaky Adinata (@Pardofel1s) & 5025241153 & \textbf{BE-1: data, autentikasi, RBAC, dan HTTP} (\texttt{database/}, \texttt{app/Models/}, \texttt{app/Http/}, \texttt{routes/}): migrasi dan ERD, role dan permission Spatie, whitelist host, API chat, mesin scan, dan tool OWASP WSTG.\\
-Shifa Alya Dewi & 5025241176 & \textbf{Portal Admin}: Filament 4 dengan katalog tool, whitelist host, dan dashboard statistik, serta dokumentasi cadangan LLM dan \textit{streaming}.\\
+Shifa Alya Dewi (@shfawr) & 5025241176 & \textbf{Portal Admin}: Filament 4 dengan katalog tool, whitelist host, dan dashboard statistik, serta dokumentasi cadangan LLM dan \textit{streaming}.\\
 Fathiya Nayla Husna Wibowo (@artificialangel) & 5025241204 & \textbf{Alur Client}: target langsung dapat dipindai tanpa verifikasi dengan pengecekan whitelist host, uji ulang yang hanya menutup temuan bila tool pemeriksanya berhasil, sertifikat otomatis saat uji ulang bersih, dan penyesuaian izin RBAC Admin.\\
-Angela Vania Sugiyono (@shzirley) & 5025241226 & \textbf{FE: antarmuka dan \textit{packaging}} (\texttt{resources/}, \texttt{app/Livewire/}): halaman landing dan workspace Jejaksa, halaman \texttt{/agent}, serta aplikasi desktop NativePHP (.exe).\\
+Angela Vania Sugiyono (@shzirley) & 5025241226 & \textbf{FE: identitas visual, antarmuka, dan \textit{packaging}} (\texttt{resources/}, \texttt{app/Livewire/}, \texttt{public/brand/}): menyusun \textit{Graphic Standard Manual} (GSM) Jejaksa, yaitu logo (versi terang, gelap, dan simbol), favicon, palet warna \textit{Midnight--Teal}, tipografi Plus Jakarta Sans dan Cascadia Code, serta slogan ``Setiap celah, jelas jejaknya.''; mendesain dan membangun halaman landing, login, register, dan \textit{workspace} Jejaksa (PR \#11), halaman \texttt{/agent}, aplikasi desktop NativePHP (.exe), serta laporan ini beserta \textit{storyboard} antarmukanya. Perbaikan integrasi pasca-merge: \textit{fixture} tes \texttt{StartAgentTurn} (\#27), pemilik dapat mengedit targetnya (\#32), pembatalan scan menghentikan agent (\#30), langkah rencana hanya dijalankan sekali oleh \texttt{RunScan} (\#28) dan sesuai argumennya (\#29), serta pemisahan login Admin dan Client (\#31).\\
 \bottomrule\end{tabularx}\end{table}
 
 Tes otomatis (\texttt{tests/}), CI (\texttt{.github/}), dan README menjadi tanggung jawab bersama. Setiap anggota menulis tes untuk areanya sendiri.
 
 % =====================================================================
-\section{Lampiran}
+\section{Lampiran: Tautan}
 \begin{itemize}
 \item Repositori GitHub: \url{https://github.com/Pardofel1s/pbkk-k4-agentic-ai}
 \item Cara menjalankan aplikasi dan konfigurasi LLM tercantum di \texttt{README.md}.
 \item Dokumentasi API chat: \path{docs/api-chat-ai.md}. Rancangan RBAC: \path{docs/rbac.md}.
 \end{itemize}
+
+\section{Lampiran: Antarmuka Aplikasi Web (Client)}
+Berikut adalah dokumentasi visual dari antarmuka \textit{website} Jejaksa bagian pengguna (\textit{Client Front-End}) yang disusun dalam bentuk \textit{storyboard}. Seluruh gambar diambil otomatis dengan Playwright dari aplikasi yang berjalan secara lokal. Data scan, temuan, laporan, dan log tool berasal dari scan sungguhan ke target milik tim, bukan data contoh.
+
+\begin{longtable}{|>{\centering\arraybackslash}p{9mm}|p{52mm}|>{\centering\arraybackslash}p{80mm}|}
+\caption{\textit{Storyboard} keseluruhan website Jejaksa (Client)}\label{tab:sb-client}\\\hline
+\textbf{No.} & \centering\arraybackslash\textbf{Deskripsi} & \textbf{Gambar}\\\hline\endfirsthead
+\hline\textbf{No.} & \centering\arraybackslash\textbf{Deskripsi} & \textbf{Gambar}\\\hline\endhead
+1. & Pada \textit{screen} 1 menampilkan halaman \textit{Beranda} (\texttt{/}) yang terbuka untuk umum. Menampilkan slogan, pratinjau \textit{workspace}, alur kerja, batas penggunaan, dan FAQ, serta tombol \textit{Masuk ke Jejaksa}. & \sbimg{sb/01-landing.jpg}\\\hline
+2. & Pada \textit{screen} 2 menampilkan halaman \textit{Login Client} (\texttt{/login}). Form email dan password divalidasi oleh \texttt{LoginForm}. Akun Admin ditolak di halaman ini dan diarahkan ke \texttt{/admin/login}. & \sbimg{sb/02-login.jpg}\\\hline
+3. & Pada \textit{screen} 3 menampilkan halaman \textit{Daftar Akun} (\texttt{/register}). Pendaftaran publik selalu membuat akun dengan \textit{role} \texttt{client} (Spatie Permission). & \sbimg{sb/03-register.jpg}\\\hline
+4. & Pada \textit{screen} 4 menampilkan halaman \textit{Dashboard} (\texttt{/dashboard}) berisi ringkasan target, pemindaian aktif, temuan terbuka, dan laporan, beserta prioritas perbaikan dan langkah berikutnya. Data hanya diambil dari target milik Client (\textit{scope} \texttt{visibleTo}). & \sbimg{sb/04-dashboard.jpg}\\\hline
+5. & Pada \textit{screen} 5 menampilkan halaman \textit{Daftar Target} (\texttt{/targets}) yang memuat aplikasi web milik Client beserta lingkungan pengujiannya, lengkap dengan pencarian nama atau URL. Data dari tabel \texttt{targets}. & \sbimg{sb/05-targets.jpg}\\\hline
+6. & Pada \textit{screen} 6 menampilkan halaman \textit{Detail Target} (\texttt{/targets/\{id\}}) yang menampilkan konteks pengujian, domain dalam \textit{scope}, akun uji, riwayat pemindaian, dan laporan. Status \textit{Siap diuji} muncul karena host target ada di \textit{whitelist}. & \sbimg{sb/06-target-detail.jpg}\\\hline
+7. & Pada \textit{screen} 7 menampilkan halaman \textit{Tambah Target} (\texttt{/targets/create}). Client mengisi nama, lingkungan, base URL, serta domain tambahan dan domain yang dikecualikan (tabel \texttt{target\_scope\_rules}). Host diperiksa terhadap tabel \texttt{allowed\_hosts} oleh \texttt{TargetHostCheck}. & \sbimg{sb/07-target-create.jpg}\\\hline
+8. & Pada \textit{screen} 8 menampilkan halaman \textit{Siapkan Pemindaian} (\texttt{/scans/create}). \textit{Wizard} empat langkah: pilih target, \textit{scope} dan akun uji, profil pengujian, lalu tinjau dan mulai. Tombol terakhir memanggil \textit{action} \texttt{StartScan}. & \sbimg{sb/08-scan-create.jpg}\\\hline
+9. & Pada \textit{screen} 9 menampilkan halaman \textit{Daftar Pemindaian} (\texttt{/scans}) yang menampilkan status setiap scan (antrean, berjalan, selesai, dibatalkan) dan waktunya. Scan yang masih berjalan dapat dibatalkan. & \sbimg{sb/09-scans.jpg}\\\hline
+10. & Pada \textit{screen} 10 menampilkan halaman \textit{Detail Pemindaian} (\texttt{/scans/\{id\}}) berisi progres, jejak pengujian, distribusi risiko, serta tab Temuan, Aktivitas tool, Konfigurasi, dan Laporan. Tersedia tombol \textit{Re-test} dan \textit{Buat laporan}. & \sbimg{sb/10-scan-detail.jpg}\\\hline
+11. & Pada \textit{screen} 11 menampilkan halaman \textit{Detail Eksekusi Tool} (\texttt{/executions/\{id\}}) yang menampilkan argumen dan output setiap tool yang dijalankan scan. Data dari tabel \texttt{tool\_calls} (kolom \texttt{parameter} dan \texttt{hasil}). & \sbimg{sb/11-execution.jpg}\\\hline
+12. & Pada \textit{screen} 12 menampilkan halaman \textit{Temuan} (\texttt{/findings}) berisi daftar kerentanan hasil \texttt{FindingRules} beserta CWE, tingkat risiko, target, dan status, dengan pencarian dan filter risiko. & \sbimg{sb/12-findings.jpg}\\\hline
+13. & Pada \textit{screen} 13 menampilkan halaman \textit{Detail Temuan} (\texttt{/findings/\{id\}}) berisi lokasi temuan, bukti output tool, rekomendasi perbaikan, dan diskusi komentar. Client dapat mengubah status temuan dan menjalankan \textit{re-test} dari scan sumber. & \sbimg{sb/13-finding-detail.jpg}\\\hline
+14. & Pada \textit{screen} 14 menampilkan halaman \textit{Laporan} (\texttt{/reports}) yang memuat arsip laporan per pemindaian beserta versi, format, dan waktu pembuatannya. Data dari tabel \texttt{reports}. & \sbimg{sb/14-reports.jpg}\\\hline
+15. & Pada \textit{screen} 15 menampilkan halaman \textit{Detail Laporan} (\texttt{/reports/\{id\}}) yang menampilkan pratinjau laporan pengujian beserta temuan dan rekomendasi. Tersedia tombol \textit{Buat versi baru}, \textit{Analisis AI}, dan \textit{Unduh HTML}, serta kolom diskusi. & \sbimg{sb/15-report-detail.jpg}\\\hline
+16. & Pada \textit{screen} 16 menampilkan halaman \textit{Sertifikat} (\texttt{/certificates}) yang menjelaskan syarat penerbitan otomatis: sertifikat terbit bila \textit{re-test} selesai tanpa temuan terbuka. Data dari tabel \texttt{certificates}. & \sbimg{sb/16-certificates.jpg}\\\hline
+17. & Pada \textit{screen} 17 menampilkan halaman \textit{Profil Scan} (\texttt{/scan-profiles}) yang memuat profil bawaan (Baseline Web, Konfigurasi Server, Port Discovery, Web Lengkap) beserta daftar tool-nya. Client juga dapat membuat profil sendiri. & \sbimg{sb/17-scan-profiles.jpg}\\\hline
+18. & Pada \textit{screen} 18 menampilkan halaman \textit{Katalog Tool} (\texttt{/tools}) yang menampilkan sembilan tool DAST beserta deskripsi, status, dan jumlah pemakaiannya. Halaman ini hanya bisa dibaca oleh Client; pengaturannya ada di Portal Admin. & \sbimg{sb/18-tools.jpg}\\\hline
+19. & Pada \textit{screen} 19 menampilkan halaman \textit{Jenis Kerentanan} (\path{/vulnerability-types}) berisi klasifikasi kerentanan berdasarkan CWE dan OWASP Top 10, beserta jumlah temuan Client untuk setiap jenis. & \sbimg{sb/19-vuln-types.jpg}\\\hline
+20. & Pada \textit{screen} 20 menampilkan halaman \textit{Pengguna \& Akses} (\texttt{/users}) yang menampilkan akun Client dan matriks hak akses setiap \textit{role} (RBAC Spatie Permission). & \sbimg{sb/20-users.jpg}\\\hline
+21. & Pada \textit{screen} 21 menampilkan halaman \textit{Pengaturan} (\texttt{/settings}) berisi ringkasan akun, status layanan (LLM, Ollama, antrean), host yang boleh diuji dari \texttt{allowed\_hosts}, batas agent, dan pilihan tema. & \sbimg{sb/21-settings.jpg}\\\hline
+22. & Pada \textit{screen} 22 menampilkan halaman \textit{Chat AI} (\texttt{/agent}). Satu sesi terikat ke satu target. Saran rencana mengikuti pilar OWASP WSTG, dan kotak input menerima prompt maupun perintah \texttt{/plan}, \texttt{/graf}, dan \texttt{/deny}. Tab Chat, Progres, Temuan, dan Laporan menampilkan scan dari sesi itu. & \sbimg{sb/22-agent.jpg}\\\hline
+23. & Pada \textit{screen} 23 menampilkan halaman \textit{Chat AI} setelah prompt dikirim. LLM mengusulkan rencana tool yang menunggu persetujuan Client (\texttt{pending\_plan}). Setelah disetujui, scan berjalan dan AI menjawab dengan bukti dari \texttt{tool\_calls}. & \sbimg{ss-agent-rencana.png}\\\hline
+24. & Pada \textit{screen} 24 menampilkan halaman \textit{Profil \& Keamanan} (\texttt{/profile}) untuk mengubah nama, email, dan password akun. & \sbimg{sb/25-profile.jpg}\\\hline
+\end{longtable}
+
+\section{Lampiran: Antarmuka Portal Admin}
+Portal Admin dibangun dengan Filament 4 dan terpisah dari \textit{workspace} Client.
+
+\begin{longtable}{|>{\centering\arraybackslash}p{9mm}|p{52mm}|>{\centering\arraybackslash}p{80mm}|}
+\caption{\textit{Storyboard} Portal Admin Jejaksa}\label{tab:sb-admin}\\\hline
+\textbf{No.} & \centering\arraybackslash\textbf{Deskripsi} & \textbf{Gambar}\\\hline\endfirsthead
+\hline\textbf{No.} & \centering\arraybackslash\textbf{Deskripsi} & \textbf{Gambar}\\\hline\endhead
+1. & Pada \textit{screen} 1 menampilkan halaman \textit{Login Admin} (\texttt{/admin/login}) milik Portal Admin Filament 4. Hanya akun dengan izin \texttt{users.manage} yang dapat masuk. & \sbimg{sb/26-admin-login.jpg}\\\hline
+2. & Pada \textit{screen} 2 menampilkan pemisahan login: akun Admin yang mencoba masuk lewat \texttt{/login} ditolak dengan pesan untuk memakai \texttt{/admin/login}, sehingga sesi Admin dan Client tidak tercampur. & \sbimg{sb/26b-admin-ditolak.jpg}\\\hline
+3. & Pada \textit{screen} 3 menampilkan halaman \textit{Dashboard Admin} (\texttt{/admin}) berisi total pengguna, target, scan, dan temuan terbuka, serta grafik scan per hari, temuan per tingkat bahaya, dan pemakaian tool (\textit{widget} Filament). & \sbimg{sb/27-admin-dashboard.jpg}\\\hline
+4. & Pada \textit{screen} 4 menampilkan halaman \textit{Katalog Tool} Admin (\texttt{/admin/tools}). Admin menyalakan atau mematikan tool dengan \textit{toggle}; tool yang mati ditolak oleh \texttt{ToolExecutor} dan \texttt{RunScan}. & \sbimg{sb/28-admin-tools.jpg}\\\hline
+5. & Pada \textit{screen} 5 menampilkan halaman \textit{Whitelist Host} (\path{/admin/allowed-hosts}) yang memuat daftar host yang boleh diuji beserta status aktifnya. Data dari tabel \texttt{allowed\_hosts}. & \sbimg{sb/29-admin-hosts.jpg}\\\hline
+6. & Pada \textit{screen} 6 menampilkan halaman \textit{Tambah Host} (\path{/admin/allowed-hosts/create}). Host divalidasi tanpa skema, path, port, atau \textit{wildcard}, dan duplikat ditolak. & \sbimg{sb/30-admin-host-create.jpg}\\\hline
+7. & Pada \textit{screen} 7 menampilkan halaman \textit{Pengguna} Admin (\texttt{/admin/users}) yang memuat daftar akun beserta \textit{role}. Admin dapat menghapus akun Client sesuai \texttt{UserPolicy}. & \sbimg{sb/31-admin-users.jpg}\\\hline
+\end{longtable}
 
 \end{document}
