@@ -13,7 +13,7 @@
 </div>
 <div class="mb-7 grid grid-cols-2 gap-4 xl:grid-cols-4">
     @foreach([
-        ['Target terdaftar', $targetCount, 'target', $verifiedCount.' terverifikasi'],
+        ['Target terdaftar', $targetCount, 'target', 'Terdaftar di workspace'],
         ['Pemindaian aktif', $activeScans, 'scan', 'Antrean dan sedang berjalan'],
         ['Temuan terbuka', $openFindings->count(), 'shield', $highCount.' prioritas tinggi'],
         ['Laporan', $reportCount, 'file', 'Semua versi laporan'],
@@ -59,36 +59,27 @@
     </section>
     <section class="panel">
         <div class="panel-heading">
-            <h2 class="text-sm font-semibold">{{ $pendingTargets->isNotEmpty() ? 'Target menunggu verifikasi' : 'Langkah berikutnya' }}</h2>
+            <h2 class="text-sm font-semibold">Langkah berikutnya</h2>
             <x-jejaksa.icon name="sparkles" size="17" class="text-teal-300" />
         </div>
         <div class="p-5">
-            @if($pendingTargets->isNotEmpty())
-                @foreach($pendingTargets->take(4) as $target)
-                    <a href="{{ route('targets.show', $target) }}" class="flex items-center justify-between gap-3 border-b border-slate-700/70 py-3 text-xs" wire:navigate>
-                        <span class="min-w-0"><span class="block truncate font-medium">{{ $target->nama }}</span><span class="block truncate muted">{{ $target->base_url }}</span></span>
+            <p class="text-sm font-medium">Bangun pengujian yang terarah.</p>
+            <p class="mt-2 text-xs leading-6 muted">Pastikan host target ada di whitelist dan scope benar sebelum memindai.</p>
+            <div class="mt-6 space-y-4">
+                @foreach(array_filter([
+                    ['targets.index', 'target', 'Periksa target & scope', true],
+                    ['scans.create', 'scan', 'Jalankan pemindaian', auth()->user()->can('scans.run')],
+                    ['agent.chat', 'chat', 'Analisis bersama asisten AI', auth()->user()->can('chat.use')],
+                    ['reports.index', 'file', 'Baca laporan & beri komentar', ! auth()->user()->can('chat.use')],
+                ], fn ($step) => $step[3]) as [$route, $icon, $label])
+                    <a href="{{ route($route) }}" class="flex items-center gap-3 text-xs" wire:navigate>
+                        <span class="mono text-[10px] text-teal-300">{{ str_pad($loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
+                        <x-jejaksa.icon :name="$icon" size="15" />
+                        <span class="flex-1">{{ $label }}</span>
                         <x-jejaksa.icon name="arrow" size="14" class="muted" />
                     </a>
                 @endforeach
-            @else
-                <p class="text-sm font-medium">Bangun pengujian yang terarah.</p>
-                <p class="mt-2 text-xs leading-6 muted">Pastikan target terverifikasi dan scope benar sebelum memindai.</p>
-                <div class="mt-6 space-y-4">
-                    @foreach(array_filter([
-                        ['targets.index', 'target', 'Periksa target & scope', true],
-                        ['scans.create', 'scan', 'Jalankan pemindaian', auth()->user()->can('scans.run')],
-                        ['agent.chat', 'chat', 'Analisis bersama asisten AI', auth()->user()->can('chat.use')],
-                        ['reports.index', 'file', 'Baca laporan & beri komentar', ! auth()->user()->can('chat.use')],
-                    ], fn ($step) => $step[3]) as [$route, $icon, $label])
-                        <a href="{{ route($route) }}" class="flex items-center gap-3 text-xs" wire:navigate>
-                            <span class="mono text-[10px] text-teal-300">{{ str_pad($loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
-                            <x-jejaksa.icon :name="$icon" size="15" />
-                            <span class="flex-1">{{ $label }}</span>
-                            <x-jejaksa.icon name="arrow" size="14" class="muted" />
-                        </a>
-                    @endforeach
-                </div>
-            @endif
+            </div>
         </div>
     </section>
 </div>

@@ -268,6 +268,7 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
 |---|---|
 | Backend | Laravel 13 (PHP **8.4**) |
 | Frontend | Blade + Livewire 3 (Volt, class API) |
+| Portal Admin | Filament 4 di `/admin` (login `/admin/login`) |
 | Auth | Laravel Breeze (stack Livewire) |
 | Authorization | Spatie Laravel Permission (RBAC) |
 | API auth | Laravel Sanctum (personal access token) |
@@ -305,7 +306,7 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
 
    | Akun | Email | Password | Untuk |
    |---|---|---|---|
-   | Admin | `ADMIN_EMAIL` (default `admin@example.com`) | `ADMIN_PASSWORD` di `.env` | Verifikasi target, sertifikat, pengguna, tool |
+   | Admin | `ADMIN_EMAIL` (default `admin@example.com`) | `ADMIN_PASSWORD` di `.env` | Portal Admin `/admin`: dashboard, katalog tool, whitelist host. Halaman Admin lama di workspace masih ada sampai dibersihkan |
    | Client | `client@example.com` | `password` | Target, scan, agent AI, profil, review temuan, laporan, komentar (hanya data miliknya) |
 
 4. Untuk integrasi LLM, isi `LLM_API_KEY` di `.env` — **tanya langsung ke Kamal ([@Pardofel1s](https://github.com/Pardofel1s))** lewat chat pribadi. Jangan di-commit dan jangan ditempel di grup/issue/PR. Pengaturan Ollama lokal memakai variabel `OLLAMA_*`. Untuk Senopati langsung, atur `OLLAMA_ENABLED=false`. Tanpa key, workspace dan scan tetap jalan; yang butuh key hanya `/agent`, `/api/chat-ai`, dan Analisis AI.
@@ -317,6 +318,8 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
    | `composer native:dev` | Jendela desktop NativePHP |
    | `composer test` | Semua test; membutuhkan build frontend untuk tes tampilan |
    | `vendor/bin/pint` | Rapikan kode ke PSR-12 |
+
+**Portal Admin.** Buka `/admin/login` dan masuk dengan akun Admin. Isinya dashboard angka gabungan (pengguna, target, scan, temuan terbuka, scan per hari, temuan per tingkat bahaya, pemakaian dan kegagalan tool), katalog tool (nyala/mati), whitelist host, dan daftar pengguna (lihat dan hapus akun). Akses memakai izin `users.manage`, jadi Client ditolak (403). Login Admin dan Client terpisah: akun Admin ditolak di `/login`, dan Admin yang membuka halaman Client diarahkan ke `/admin`. Di aplikasi desktop tidak ada address bar: pakai menu **Jejaksa → Masuk Admin**. Setelah `composer install` atau update Filament, jalankan `php artisan filament:upgrade` bila aset Filament belum muncul.
 
 **Scan dan agent berjalan di queue.** Kalau tidak memakai `composer run dev`, jalankan dua terminal: `php artisan serve` dan `php artisan queue:work`. Tanpa worker, scan tertahan di status *Antrean* dan agent tidak pernah menjawab.
 

@@ -7,6 +7,7 @@ use App\Models\Scan;
 use App\Models\ScanProfile;
 use App\Models\Target;
 use App\Models\User;
+use App\Services\Scan\TargetHostCheck;
 use Closure;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Gate;
@@ -15,8 +16,13 @@ use Illuminate\Validation\ValidationException;
 
 class StartScan
 {
+    public function __construct(private TargetHostCheck $hostCheck)
+    {
+    }
+
     /**
      * Queue a scan of a verified target with a scan profile; RunScan runs its tools.
+     * The host of the target must be active in the allowlist, otherwise the scan is refused with the reason.
      * A re-test ($retestOf) reuses the profile and test account of the scan it checks.
      *
      * $steps are an approved AI plan's steps (tool + arguments) for RunScan to run as given.
@@ -32,6 +38,12 @@ class StartScan
         }
 
         abort_unless(ScanProfile::query()->visibleTo($user)->whereKey($profileId)->exists(), 403);
+
+        $reason = $this->hostCheck->rejectionReason($target->base_url);
+
+        if ($reason !== null) {
+            throw ValidationException::withMessages(['target' => $reason]);
+        }
 
         validator(
             ['profile' => $profileId, 'account' => $accountId],

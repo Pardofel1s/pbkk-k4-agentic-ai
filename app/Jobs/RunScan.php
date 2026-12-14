@@ -2,12 +2,14 @@
 
 namespace App\Jobs;
 
+use App\Actions\IssueCertificate;
 use App\Models\Finding;
 use App\Models\Scan;
 use App\Models\User;
 use App\Services\Agent\ToolExecutor;
 use App\Services\Llm\ToolCall;
 use App\Services\Scan\FindingRules;
+use App\Services\Scan\TargetHostCheck;
 use App\Tools\ToolContext;
 use App\Tools\ToolRegistry;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -51,8 +53,11 @@ class RunScan implements ShouldQueue
 
         $user = User::query()->find($this->userId);
 
-        // Ownership or permissions may have changed since the scan was queued.
-        if ($user === null || $user->cannot('create', [Scan::class, $scan->target]) || ! $scan->scanProfile->isVisibleTo($user)) {
+        // Ownership, permissions or the host's allowlist entry may have changed since the scan was queued.
+        if ($user === null
+            || $user->cannot('create', [Scan::class, $scan->target])
+            || ! $scan->scanProfile->isVisibleTo($user)
+            || app(TargetHostCheck::class)->rejectionReason($scan->target->base_url) !== null) {
             $scan->update(['status' => Scan::FAILED, 'finished_at' => now()]);
 
             return;
@@ -63,6 +68,7 @@ class RunScan implements ShouldQueue
         try {
             $context = new ToolContext($user, $scan->target, $scan);
             $steps = $this->runnableSteps($scan, array_keys($tools->all()));
+            $checkedTools = [];
 
             foreach ($steps as $i => ['tool' => $name, 'arguments' => $arguments]) {
                 $url = (string) ($arguments['url'] ?? $scan->target->base_url);
@@ -74,6 +80,10 @@ class RunScan implements ShouldQueue
                 }
 
                 $output = $executor->execute(new ToolCall("scan-{$scan->id}-{$i}", $name, $arguments), null, $context);
+
+                if ($rules->checked($output)) {
+                    $checkedTools[] = $name;
+                }
 
                 foreach ($rules->extract($name, $output, $url) as $finding) {
                     $scan->findings()->create([
@@ -90,7 +100,8 @@ class RunScan implements ShouldQueue
             }
 
             $scan->update(['status' => Scan::COMPLETED, 'progress' => 100, 'finished_at' => now()]);
-            $this->closeFixedFindings($scan);
+            $this->closeFixedFindings($scan, $rules, $checkedTools);
+            $this->issueCertificateWhenQualified($scan);
         } catch (Throwable $e) {
             report($e);
             $scan->update(['status' => Scan::FAILED, 'finished_at' => now()]);
@@ -119,10 +130,25 @@ class RunScan implements ShouldQueue
     }
 
     /**
-     * A re-test closes each finding of the original scan that it no longer finds
-     * (same vulnerability type and parameter).
+     * A re-test that qualifies gets its certificate right away. A problem here must not turn a finished scan into a failed one.
      */
-    private function closeFixedFindings(Scan $retest): void
+    private function issueCertificateWhenQualified(Scan $scan): void
+    {
+        try {
+            app(IssueCertificate::class)->issueWhenQualified($scan);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * A re-test closes each finding of the original scan that it no longer finds
+     * (same vulnerability type and parameter), but only when a tool able to raise that
+     * type really checked the target: an unreachable target or a disabled tool proves nothing.
+     *
+     * @param  list<string>  $checkedTools
+     */
+    private function closeFixedFindings(Scan $retest, FindingRules $rules, array $checkedTools): void
     {
         if ($retest->retest_of_id === null) {
             return;
@@ -133,10 +159,12 @@ class RunScan implements ShouldQueue
             ->all();
 
         Finding::query()
+            ->with('vulnerabilityType')
             ->where('scan_id', $retest->retest_of_id)
             ->whereIn('status', [Finding::OPEN, Finding::CONFIRMED])
             ->get()
             ->reject(fn (Finding $f): bool => in_array($f->vulnerability_type_id.'|'.$f->parameter, $stillThere, true))
+            ->filter(fn (Finding $f): bool => $rules->wasRechecked($f->vulnerabilityType, $checkedTools))
             ->each(fn (Finding $f) => $f->update(['status' => Finding::FIXED]));
     }
 }

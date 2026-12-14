@@ -66,7 +66,7 @@
                     'queued' => 'Menunggu worker antrean mengambil scan ini',
                     'running' => 'Tool sedang dijalankan ke target',
                     'cancelled' => 'Scan dibatalkan',
-                    'failed' => 'Scan gagal (target tidak terverifikasi lagi, atau terjadi galat)',
+                    'failed' => 'Scan gagal (host target tidak lagi di whitelist, hak akses berubah, atau terjadi galat)',
                     default => 'Scan selesai, temuan siap ditinjau',
                 } }}</p>
                 <p class="mt-1 text-xs muted">{{ $item->progress }}% · {{ count($item->scanProfile->pengaturan['tools'] ?? []) }} tool pada profil ini{{ $item->started_at ? ' · mulai '.$item->started_at->translatedFormat('H:i:s') : '' }}{{ $item->finished_at ? ' · selesai '.$item->finished_at->translatedFormat('H:i:s') : '' }}</p>
@@ -76,7 +76,7 @@
             </div>
         </section>
         @if($item->retestOf)
-            <div class="info-box mb-5">Re-test dari <a class="underline" href="{{ route('scans.show', $item->retestOf) }}" wire:navigate>scan #{{ $item->retestOf->id }}</a>. Temuan scan asal yang tidak ditemukan lagi otomatis ditandai sudah diperbaiki.</div>
+            <div class="info-box mb-5">Re-test dari <a class="underline" href="{{ route('scans.show', $item->retestOf) }}" wire:navigate>scan #{{ $item->retestOf->id }}</a>. Temuan scan asal otomatis ditandai sudah diperbaiki hanya jika tool pemeriksanya berhasil jalan dan tidak menemukannya lagi.</div>
         @endif
         <div class="tabs" x-data="workspaceTabs" @keydown="onKey($event)" role="tablist" aria-label="Detail pemindaian">
             @foreach(['overview' => 'Ringkasan', 'findings' => 'Temuan', 'logs' => 'Aktivitas tool', 'config' => 'Konfigurasi', 'reports' => 'Laporan'] as $key => $label)

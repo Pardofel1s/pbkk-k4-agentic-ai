@@ -5,7 +5,6 @@ use App\Actions\CreateTarget;
 use App\Actions\GenerateReport;
 use App\Actions\IssueCertificate;
 use App\Actions\StartScan;
-use App\Actions\VerifyTarget;
 use App\Models\AllowedHost;
 use App\Models\Certificate;
 use App\Models\Comment;
@@ -16,8 +15,8 @@ use App\Models\ScanProfile;
 use App\Models\Target;
 use App\Models\TargetScopeRule;
 use App\Models\Tool;
-use App\Models\User;
 use App\Models\VulnerabilityType;
+use App\Services\Scan\TargetHostCheck;
 use App\Tools\ToolRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -161,7 +160,6 @@ new #[Layout('layouts.app')] class extends Component {
                 ->when($this->search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('nama', 'like', "%{$this->search}%")
                     ->orWhere('kode_cwe', 'like', "%{$this->search}%")->orWhere('kategori_owasp', 'like', "%{$this->search}%")))
                 ->orderBy('kategori_owasp')->get()],
-            'users' => ['users' => auth()->user()->can('users.manage') ? User::query()->with('roles')->orderBy('name')->get() : collect()],
             default => [],
         }];
     }
@@ -202,12 +200,10 @@ new #[Layout('layouts.app')] class extends Component {
 
         return [
             'targetCount' => $this->visibleTargets()->count(),
-            'verifiedCount' => $this->visibleTargets()->where('status_verifikasi', Target::VERIFIED)->count(),
             'activeScans' => $this->visibleScans()->whereIn('status', [Scan::QUEUED, Scan::RUNNING])->count(),
             'openFindings' => $open,
             'reportCount' => Report::query()->whereHas('scan', fn (Builder $q) => $q->whereIn('target_id', $this->visibleTargets()->select('id')))->count(),
             'recentScans' => $this->visibleScans()->latest('id')->take(5)->get(),
-            'pendingTargets' => auth()->user()->can('targets.verify') ? Target::query()->where('status_verifikasi', Target::PENDING)->latest('id')->get() : collect(),
         ];
     }
 
@@ -216,6 +212,7 @@ new #[Layout('layouts.app')] class extends Component {
         return [
             'scans' => $this->visibleScans()->where('target_id', $target->id)->latest('id')->get(),
             'reports' => Report::query()->with('scan')->whereHas('scan', fn (Builder $q) => $q->where('target_id', $target->id))->latest('id')->get(),
+            'hostReason' => app(TargetHostCheck::class)->rejectionReason($target->base_url),
         ];
     }
 
@@ -300,6 +297,20 @@ new #[Layout('layouts.app')] class extends Component {
         if ($this->record) {
             $target = $this->item();
             Gate::authorize('update', $target);
+
+            // Opening the lock must not let a target move to a host that is not on the allowlist.
+            if ($fields['base_url'] !== $target->base_url && ($reason = app(TargetHostCheck::class)->rejectionReason($fields['base_url'])) !== null) {
+                throw ValidationException::withMessages(['base_url' => $reason]);
+            }
+
+            // Old scans and reports must keep describing the address and scope they tested.
+            // Rules are compared after parsing, so textarea \r\n vs stored \n is not a change.
+            $ruleSet = fn (iterable $list): array => collect($list)->map(fn ($r): string => "{$r['tipe']}:{$r['pola_domain']}")->sort()->values()->all();
+            if ($target->scans()->exists()
+                && ($fields['base_url'] !== $target->base_url || $ruleSet($rules) !== $ruleSet($target->targetScopeRules))) {
+                throw ValidationException::withMessages(['base_url' => 'Alamat dan scope tidak bisa diubah karena target ini sudah punya riwayat scan. Nama dan lingkungan tetap bisa diubah.']);
+            }
+
             $target->update($fields);
         } else {
             $target = $create->handle(auth()->user(), $fields);
@@ -317,12 +328,6 @@ new #[Layout('layouts.app')] class extends Component {
         Gate::authorize('delete', $target);
         $target->delete();
         $this->redirectRoute('targets.index', navigate: true);
-    }
-
-    public function verifyTarget(string $status, VerifyTarget $verify): void
-    {
-        $target = $verify->handle(auth()->user(), $this->item(), $status);
-        $this->notice = "Status verifikasi target sekarang: {$target->status_verifikasi}.";
     }
 
     public function addAccount(): void
@@ -391,7 +396,7 @@ new #[Layout('layouts.app')] class extends Component {
         $this->validate([
             'targetId' => ['required', Rule::in($this->scannableTargets()->pluck('id')->all())],
             'profileId' => ['required', 'integer'],
-        ], ['targetId.in' => 'Pilih target yang sudah terverifikasi.']);
+        ], ['targetId.in' => 'Pilih salah satu target Anda yang bisa dipindai.']);
 
         abort_unless($this->visibleProfiles()->whereKey($this->profileId)->exists(), 403);
     }
@@ -545,14 +550,6 @@ new #[Layout('layouts.app')] class extends Component {
         $allowedHost = AllowedHost::query()->findOrFail($id);
         $allowedHost->update(['is_active' => $active]);
         $this->notice = "Host {$allowedHost->host} ".($active ? 'diaktifkan.' : 'dinonaktifkan.');
-    }
-
-    public function deleteUser(int $id): void
-    {
-        $user = User::query()->findOrFail($id);
-        Gate::authorize('delete', $user);
-        $user->delete();
-        $this->notice = "Pengguna {$user->email} dihapus.";
     }
 }; ?>
 

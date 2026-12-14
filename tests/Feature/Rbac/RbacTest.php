@@ -1,7 +1,7 @@
 <?php
 
 use App\Actions\CreateTarget;
-use App\Actions\VerifyTarget;
+use App\Models\AllowedHost;
 use App\Models\Certificate;
 use App\Models\ChatSession;
 use App\Models\Comment;
@@ -80,6 +80,15 @@ describe('accounts', function () {
         expect(User::query()->firstWhere('email', 'client@example.com')->getRoleNames()->all())->toBe(['client']);
     });
 
+    it('takes chat.view-any back from an admin role that still has it', function () {
+        Role::findByName('admin', 'web')->givePermissionTo(Permission::findOrCreate('chat.view-any', 'web'));
+        expect(seededAdmin()->can('chat.view-any'))->toBeTrue();
+
+        $this->seed(RolesAndAdminSeeder::class);
+
+        expect(seededAdmin()->fresh()->can('chat.view-any'))->toBeFalse();
+    });
+
     it('moves former analysts to client on repeated seeds and preserves the account and its records', function () {
         $legacy = Role::findOrCreate('analyst', 'web');
         $legacy->givePermissionTo('scans.run', 'chat.use', 'targets.view-any');
@@ -106,9 +115,24 @@ describe('accounts', function () {
 });
 
 describe('targets', function () {
-    it('creates client targets as pending and admin targets as verified', function () {
-        expect(app(CreateTarget::class)->handle(userWithRole('client'), targetInput())->status_verifikasi)->toBe(Target::PENDING)
+    it('creates verified targets for clients and admins when the host is allowed', function () {
+        AllowedHost::factory()->create(['host' => 'staging.example.test']);
+
+        expect(app(CreateTarget::class)->handle(userWithRole('client'), targetInput())->status_verifikasi)->toBe(Target::VERIFIED)
             ->and(app(CreateTarget::class)->handle(seededAdmin(), targetInput())->status_verifikasi)->toBe(Target::VERIFIED);
+    });
+
+    it('refuses a target whose host is not on the allowlist or is switched off', function () {
+        $client = userWithRole('client');
+
+        expect(fn () => app(CreateTarget::class)->handle($client, targetInput()))
+            ->toThrow(ValidationException::class, 'belum ada di whitelist');
+
+        AllowedHost::factory()->create(['host' => 'staging.example.test', 'is_active' => false]);
+
+        expect(fn () => app(CreateTarget::class)->handle($client, targetInput()))
+            ->toThrow(ValidationException::class, 'dinonaktifkan')
+            ->and(Target::query()->count())->toBe(0);
     });
 
     it('does not let accounts without permission create targets', function () {
@@ -127,24 +151,28 @@ describe('targets', function () {
         expect($target->fresh()->status_verifikasi)->toBe(Target::PENDING);
     });
 
-    it('lets only admins verify targets', function () {
-        $target = targetOf(userWithRole('client'), Target::PENDING);
+    it('marks targets still waiting for verification as verified when the seeder runs', function () {
+        $client = userWithRole('client');
+        $pending = targetOf($client, Target::PENDING);
+        $rejected = targetOf($client, Target::REJECTED);
 
-        app(VerifyTarget::class)->handle(seededAdmin(), $target, Target::VERIFIED);
+        $this->seed(RolesAndAdminSeeder::class);
+        $this->seed(RolesAndAdminSeeder::class);
 
-        expect($target->fresh()->isVerified())->toBeTrue()
-            ->and(fn () => app(VerifyTarget::class)->handle(userWithRole('client'), $target, Target::REJECTED))
-            ->toThrow(AuthorizationException::class);
+        expect($pending->fresh()->status_verifikasi)->toBe(Target::VERIFIED)
+            ->and($rejected->fresh()->status_verifikasi)->toBe(Target::REJECTED);
     });
 
-    it('locks a target for its owner once verified', function () {
+    it('lets owners edit and delete their own targets, verified or not, but never another client\'s', function () {
         $client = userWithRole('client');
+        $other = userWithRole('client');
 
         expect($client->can('update', targetOf($client, Target::PENDING)))->toBeTrue()
             ->and($client->can('delete', targetOf($client, Target::REJECTED)))->toBeTrue()
-            ->and($client->can('update', targetOf($client)))->toBeFalse()
-            ->and($client->can('delete', targetOf($client)))->toBeFalse()
-            ->and($client->can('update', targetOf(userWithRole('client'), Target::PENDING)))->toBeFalse()
+            ->and($client->can('update', targetOf($client)))->toBeTrue()
+            ->and($client->can('delete', targetOf($client)))->toBeTrue()
+            ->and($client->can('update', targetOf($other)))->toBeFalse()
+            ->and($client->can('delete', targetOf($other)))->toBeFalse()
             ->and(seededAdmin()->can('update', targetOf($client)))->toBeTrue();
     });
 
@@ -190,13 +218,14 @@ describe('testing results', function () {
             ->and($client->can('view', Certificate::factory()->for($other)->create()))->toBeFalse();
     });
 
-    it('keeps chat sessions private between clients and lets admins audit them read-only', function () {
+    it('keeps chat sessions private to their owner, admins included', function () {
         $owner = userWithRole('client');
         $session = ChatSession::factory()->for($owner)->create();
 
         expect(userWithRole('client')->can('view', $session))->toBeFalse()
             ->and($owner->can('view', $session))->toBeTrue()
-            ->and(seededAdmin()->can('view', $session))->toBeTrue()
+            ->and(seededAdmin()->can('view', $session))->toBeFalse()
+            ->and(seededAdmin()->can('chat.view-any'))->toBeFalse()
             ->and(seededAdmin()->can('update', $session))->toBeFalse()
             ->and(seededAdmin()->can('create', ChatSession::class))->toBeFalse();
     });

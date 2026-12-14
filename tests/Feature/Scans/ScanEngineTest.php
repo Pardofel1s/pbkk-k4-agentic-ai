@@ -4,14 +4,17 @@ use App\Actions\AnalyzeReport;
 use App\Actions\GenerateReport;
 use App\Actions\StartScan;
 use App\Jobs\RunScan;
+use App\Models\AllowedHost;
 use App\Models\Comment;
 use App\Models\Finding;
 use App\Models\Scan;
 use App\Models\ScanProfile;
 use App\Models\Target;
+use App\Models\Tool;
 use App\Models\User;
 use App\Services\Scan\FindingRules;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -30,6 +33,14 @@ function scanTarget(?User $owner = null, string $status = Target::VERIFIED): Tar
 function webProfile(array $tools = ['check_security_headers', 'check_cookie_flags', 'check_csrf_token']): ScanProfile
 {
     return ScanProfile::factory()->create(['pengaturan' => ['tools' => $tools]]);
+}
+
+function scanEngineFinding(Scan $scan, string $slug, string $parameter): Finding
+{
+    $rules = app(FindingRules::class);
+
+    return $scan->findings()->create(['vulnerability_type_id' => $rules->type($slug)->id, 'severity' => $rules->severity($slug),
+        'url_terdampak' => 'http://localhost:8000', 'parameter' => $parameter, 'status' => Finding::OPEN]);
 }
 
 /**
@@ -58,6 +69,22 @@ it('queues a scan only for an authorized client on a verified target', function 
         ->toThrow(AuthorizationException::class);
     expect(fn () => app(StartScan::class)->handle(User::factory()->create()->assignRole('client'), scanTarget(), $profile->id))
         ->toThrow(AuthorizationException::class);
+});
+
+it('refuses to queue a scan for a host that is not on the allowlist or is switched off', function () {
+    Bus::fake();
+    $client = scanClient();
+    $unlisted = Target::factory()->for($client)->create(['base_url' => 'https://unlisted.test']);
+
+    expect(fn () => app(StartScan::class)->handle($client, $unlisted, webProfile()->id))
+        ->toThrow(ValidationException::class, 'belum ada di whitelist');
+
+    AllowedHost::query()->where('host', 'localhost')->update(['is_active' => false]);
+
+    expect(fn () => app(StartScan::class)->handle($client, scanTarget($client), webProfile()->id))
+        ->toThrow(ValidationException::class, 'dinonaktifkan')
+        ->and(Scan::query()->count())->toBe(0);
+    Bus::assertNothingDispatched();
 });
 
 it('rejects a test account of another target', function () {
@@ -108,6 +135,18 @@ it('fails the scan when the target is no longer verified', function () {
     expect($scan->fresh()->status)->toBe(Scan::FAILED);
 });
 
+it('fails a queued scan when its host leaves the allowlist before the worker runs it', function () {
+    Http::fake();
+    $client = scanClient();
+    $scan = Scan::factory()->for(scanTarget($client))->for(webProfile())->create(['status' => Scan::QUEUED]);
+    AllowedHost::query()->where('host', 'localhost')->update(['is_active' => false]);
+
+    (new RunScan($scan->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($scan->fresh()->status)->toBe(Scan::FAILED);
+    Http::assertNothingSent();
+});
+
 it('refuses queued scans whose profile or target is owned by another client', function () {
     Http::fake();
     $client = scanClient();
@@ -144,6 +183,131 @@ it('closes findings of the original scan that a re-test no longer finds', functi
 
     expect($csp->fresh()->status)->toBe(Finding::FIXED)
         ->and($frames->fresh()->status)->toBe(Finding::OPEN);
+});
+
+it('keeps findings open when the target cannot be reached during the re-test', function () {
+    Http::fake(fn () => throw new ConnectionException('Connection refused'));
+    $profile = webProfile(['check_security_headers']);
+    $client = scanClient();
+    $original = Scan::factory()->for(scanTarget($client))->for($profile)->create();
+    $csp = scanEngineFinding($original, 'missing-csp', 'Content-Security-Policy');
+    $retest = Scan::factory()->for($original->target)->for($profile)->create(['status' => Scan::QUEUED, 'retest_of_id' => $original->id]);
+
+    (new RunScan($retest->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($retest->fresh()->status)->toBe(Scan::COMPLETED)
+        ->and($csp->fresh()->status)->toBe(Finding::OPEN);
+});
+
+it('closes only the findings of tools that ran during the re-test', function () {
+    Http::fake(['localhost:8000*' => Http::response('ok', 200, [
+        'Content-Security-Policy' => "default-src 'self'", 'X-Content-Type-Options' => 'nosniff',
+        'Referrer-Policy' => 'no-referrer', 'Permissions-Policy' => 'camera=()', 'X-Frame-Options' => 'DENY',
+    ])]);
+    Tool::factory()->create(['nama' => 'check_cookie_flags', 'status' => false]);
+    $profile = webProfile(['check_security_headers', 'check_cookie_flags']);
+    $client = scanClient();
+    $original = Scan::factory()->for(scanTarget($client))->for($profile)->create();
+    $csp = scanEngineFinding($original, 'missing-csp', 'Content-Security-Policy');
+    $cookie = scanEngineFinding($original, 'cookie-without-secure', 'session');
+    $retest = Scan::factory()->for($original->target)->for($profile)->create(['status' => Scan::QUEUED, 'retest_of_id' => $original->id]);
+
+    (new RunScan($retest->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($csp->fresh()->status)->toBe(Finding::FIXED)
+        ->and($cookie->fresh()->status)->toBe(Finding::OPEN);
+});
+
+/**
+ * @return array<string, string>
+ */
+function allSecurityHeaders(): array
+{
+    return [
+        'Strict-Transport-Security' => 'max-age=63072000', 'Content-Security-Policy' => "default-src 'self'",
+        'X-Frame-Options' => 'DENY', 'X-Content-Type-Options' => 'nosniff',
+        'Referrer-Policy' => 'no-referrer', 'Permissions-Policy' => 'camera=()',
+    ];
+}
+
+it('issues the certificate by itself when a re-test finishes clean and every tool ran', function () {
+    Http::fake(['localhost:8000*' => Http::response('ok', 200, allSecurityHeaders())]);
+    $profile = webProfile(['check_security_headers']);
+    $client = scanClient();
+    $original = Scan::factory()->for(scanTarget($client))->for($profile)->create();
+    $csp = scanEngineFinding($original, 'missing-csp', 'Content-Security-Policy');
+    $retest = Scan::factory()->for($original->target)->for($profile)->create(['status' => Scan::QUEUED, 'retest_of_id' => $original->id]);
+
+    (new RunScan($retest->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($csp->fresh()->status)->toBe(Finding::FIXED)
+        ->and($retest->certificate)->not->toBeNull()
+        ->and($retest->certificate->nomor)->toBe(sprintf('CERT-%d-%05d', now()->year, $retest->id))
+        ->and($client->can('view', $retest->certificate))->toBeTrue();
+});
+
+it('does not issue a certificate while the re-test still finds something', function () {
+    Http::fake(['localhost:8000*' => Http::response('ok', 200, [])]);
+    $profile = webProfile(['check_security_headers']);
+    $client = scanClient();
+    $original = Scan::factory()->for(scanTarget($client))->for($profile)->create();
+    scanEngineFinding($original, 'missing-csp', 'Content-Security-Policy');
+    $retest = Scan::factory()->for($original->target)->for($profile)->create(['status' => Scan::QUEUED, 'retest_of_id' => $original->id]);
+
+    (new RunScan($retest->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($retest->fresh()->status)->toBe(Scan::COMPLETED)
+        ->and($retest->certificate()->exists())->toBeFalse();
+});
+
+it('does not issue a certificate when a tool could not check the target, even with no findings', function () {
+    Http::fake(fn () => throw new ConnectionException('Connection refused'));
+    $profile = webProfile(['check_security_headers']);
+    $client = scanClient();
+    $original = Scan::factory()->for(scanTarget($client))->for($profile)->create();
+    $retest = Scan::factory()->for($original->target)->for($profile)->create(['status' => Scan::QUEUED, 'retest_of_id' => $original->id]);
+
+    (new RunScan($retest->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($retest->fresh()->status)->toBe(Scan::COMPLETED)
+        ->and($retest->certificate()->exists())->toBeFalse();
+});
+
+it('does not issue a certificate when one tool of the profile is disabled', function () {
+    Http::fake(['localhost:8000*' => Http::response('ok', 200, allSecurityHeaders())]);
+    Tool::factory()->create(['nama' => 'check_cookie_flags', 'status' => false]);
+    $profile = webProfile(['check_security_headers', 'check_cookie_flags']);
+    $client = scanClient();
+    $original = Scan::factory()->for(scanTarget($client))->for($profile)->create();
+    $retest = Scan::factory()->for($original->target)->for($profile)->create(['status' => Scan::QUEUED, 'retest_of_id' => $original->id]);
+
+    (new RunScan($retest->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($retest->certificate()->exists())->toBeFalse();
+});
+
+it('does not issue a certificate for a first scan', function () {
+    Http::fake(['localhost:8000*' => Http::response('ok', 200, allSecurityHeaders())]);
+    $client = scanClient();
+    $scan = Scan::factory()->for(scanTarget($client))->for(webProfile(['check_security_headers']))->create(['status' => Scan::QUEUED]);
+
+    (new RunScan($scan->id, $client->id))->handle(app(App\Services\Agent\ToolExecutor::class), app(App\Tools\ToolRegistry::class), app(FindingRules::class));
+
+    expect($scan->fresh()->status)->toBe(Scan::COMPLETED)
+        ->and($scan->certificate()->exists())->toBeFalse();
+});
+
+it('tells a real tool report from an answer that never checked the target', function () {
+    $rules = app(FindingRules::class);
+
+    expect($rules->checked("Security headers for https://x.test (HTTP 200):\nMissing:\n- X-Frame-Options (clickjacking)"))->toBeTrue()
+        ->and($rules->checked('Could not connect to https://x.test: Connection refused'))->toBeFalse()
+        ->and($rules->checked('Could not complete a TLS handshake with https://x.test: timeout'))->toBeFalse()
+        ->and($rules->checked('Error: tool [check_tls] is disabled.'))->toBeFalse()
+        ->and($rules->checked('Stopped at https://x.test: more than 5 redirects.'))->toBeFalse()
+        ->and($rules->checked('Tidak bisa menjalankan nmap untuk x.test: not found. Pastikan nmap terpasang di mesin ini.'))->toBeFalse()
+        ->and($rules->checked('nmap gagal untuk x.test (exit 1): boom'))->toBeFalse()
+        ->and($rules->checked('https://x.test redirects to https://y.test, which is outside the scope of this target, so it was not requested.'))->toBeFalse();
 });
 
 it('saves each report version as an html snapshot of the findings', function () {

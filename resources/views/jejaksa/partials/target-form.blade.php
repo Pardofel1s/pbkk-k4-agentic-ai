@@ -42,12 +42,8 @@
             <p class="mt-2 leading-6">Tool dan agent AI menolak request ke host di luar scope, termasuk lewat redirect.</p>
         </div>
         <div class="panel p-5 text-xs leading-6 muted">
-            <h3 class="mb-2 font-semibold text-slate-200">Alur verifikasi</h3>
-            @can('targets.verify')
-                Target yang Anda buat sebagai admin langsung terverifikasi.
-            @else
-                Target baru berstatus <strong>menunggu verifikasi</strong>. Setelah admin memverifikasi izin pengujian, target dikunci dan pemiliknya bisa mulai memindai.
-            @endcan
+            <h3 class="mb-2 font-semibold text-slate-200">Whitelist host</h3>
+            Host pada Base URL harus ada di whitelist yang dikelola Admin, jika tidak target ditolak saat dibuat. Target yang berhasil dibuat langsung bisa dipindai. Setelah ada riwayat scan, Base URL dan scope tidak bisa diubah lagi agar hasil scan lama tetap sesuai.
         </div>
     </aside>
 </form>
