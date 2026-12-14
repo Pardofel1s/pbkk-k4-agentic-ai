@@ -32,3 +32,6 @@ Thumbs.db
 /public/css/filament/
 /public/js/filament/
 /public/fonts/filament/
+
+# NativePHP desktop build output
+/dist
