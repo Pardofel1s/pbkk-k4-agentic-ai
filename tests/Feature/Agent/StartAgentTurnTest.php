@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\RunAgentTurn;
+use App\Models\AllowedHost;
 use App\Models\ChatMessage;
 use App\Models\ChatSession;
 use App\Models\Scan;
@@ -126,6 +127,9 @@ it('binds a session to one target and rejects switching targets on the same sess
 });
 
 it('approving a proposed plan starts a real scan through StartScan and links it to the session', function () {
+    // StartScan only scans whitelisted hosts; the factory gives a random one.
+    AllowedHost::factory()->create(['host' => parse_url($this->target->base_url, PHP_URL_HOST)]);
+
     $this->session->update([
         'target_id' => $this->target->id,
         'pending_plan' => [
