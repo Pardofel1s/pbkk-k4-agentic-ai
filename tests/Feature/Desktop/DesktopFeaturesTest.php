@@ -7,10 +7,77 @@ use App\Models\Scan;
 use App\Models\ScanProfile;
 use App\Models\Target;
 use App\Models\User;
+use App\Providers\NativeAppServiceProvider;
 use App\Services\Agent\AgentLoop;
 use App\Services\DesktopNotifier;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Native\Desktop\Events\Menu\MenuItemClicked;
 use Native\Desktop\Facades\Notification;
+
+it('boots the main window and sends a Windows-safe tray menu', function () {
+    config(['nativephp-internal.api_url' => 'http://desktop.test']);
+    Http::preventStrayRequests();
+    Http::fake(['http://desktop.test/*' => Http::response()]);
+    Artisan::shouldReceive('call')->once()->with('db:seed', Mockery::type('array'));
+
+    app(NativeAppServiceProvider::class)->boot();
+
+    $tray = Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/menu-bar/create'))
+        ->sole()[0]->data();
+
+    expect($tray['onlyShowContextMenu'])->toBeTrue()
+        ->and($tray['showDockIcon'])->toBeTrue()
+        ->and(array_slice(array_column($tray['contextMenu'], 'id'), 0, 3))
+        ->toBe(['jejaksa-tray-client', 'jejaksa-tray-agent', 'jejaksa-tray-admin'])
+        ->and(array_column($tray['contextMenu'], 'event'))->toBe(array_fill(0, 3, MenuItemClicked::class));
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/window/open')
+        && $request['id'] === 'main'
+        && $request['url'] === route('dashboard'));
+});
+
+it('opens or focuses the main window at the selected tray route', function (string $id, string $route, bool $alreadyOpen) {
+    config([
+        'nativephp-internal.running' => true,
+        'nativephp-internal.api_url' => 'http://desktop.test',
+    ]);
+    Http::preventStrayRequests();
+    Http::fake([
+        'http://desktop.test/window/all' => Http::response($alreadyOpen ? [['id' => 'main']] : []),
+        'http://desktop.test/window/open' => Http::response(),
+        'http://desktop.test/window/url' => Http::response(),
+    ]);
+
+    MenuItemClicked::dispatch(['id' => $id]);
+
+    $requests = Http::recorded()->map(fn (array $pair) => $pair[0]);
+    expect($requests->map(fn (Request $request) => parse_url($request->url(), PHP_URL_PATH))->all())
+        ->toBe($alreadyOpen ? ['/window/all', '/window/open', '/window/url'] : ['/window/all', '/window/open'])
+        ->and($requests[1]['id'])->toBe('main')
+        ->and($requests[1]['url'])->toBe(route($route));
+
+    if ($alreadyOpen) {
+        expect($requests[2]->data())->toBe(['id' => 'main', 'url' => route($route)]);
+    }
+})->with([
+    'Client portal' => ['jejaksa-tray-client', 'dashboard'],
+    'AI assistant' => ['jejaksa-tray-agent', 'agent.chat'],
+    'Admin login' => ['jejaksa-tray-admin', 'filament.admin.auth.login'],
+])->with(['existing window' => true, 'closed window' => false]);
+
+it('ignores clicks outside the tray navigation', function () {
+    config([
+        'nativephp-internal.running' => true,
+        'nativephp-internal.api_url' => 'http://desktop.test',
+    ]);
+    Http::fake();
+
+    MenuItemClicked::dispatch(['id' => 'other-menu-item', 'url' => 'http://desktop.test/other']);
+
+    Http::assertNothingSent();
+});
 
 function expectDesktopNotification(string $message, bool $fails = false): void
 {
