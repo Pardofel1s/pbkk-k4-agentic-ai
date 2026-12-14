@@ -169,7 +169,6 @@ new #[Layout('layouts.app')] class extends Component {
                 'canManageTools' => $this->canConfigureLlm(),
             ],
             'settings' => [
-                'activeAllowedHosts' => AllowedHost::query()->where('is_active', true)->orderBy('host')->pluck('host'),
                 'allowedHosts' => AllowedHost::query()->orderBy('host')->get(),
                 'tools' => $this->toolRows(),
                 'llmConfig' => app(LlmConfig::class),
