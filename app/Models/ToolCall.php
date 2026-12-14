@@ -59,4 +59,16 @@ class ToolCall extends Model
     {
         return $this->morphTo();
     }
+
+    /**
+     * The URL and any other arguments the tool ran with, e.g. for the agent's Progres tab.
+     */
+    public function ranWith(): string
+    {
+        $arguments = is_array($this->parameter) ? $this->parameter : [];
+        $url = (string) ($arguments['url'] ?? '');
+        unset($arguments['url']);
+
+        return trim($url.($arguments === [] ? '' : ' '.json_encode($arguments, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)));
+    }
 }

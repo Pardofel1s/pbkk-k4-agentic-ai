@@ -179,7 +179,7 @@ class AgentLoop
             };
 
             if ($content === null) {
-                // Same tool and arguments first; RunScan runs each tool on the base URL, so fall back to the tool alone.
+                // RunScan runs each plan step with its own arguments, so match tool + arguments; the tool alone is a fallback for older scans.
                 $unused = $scanToolCalls->reject(fn (ToolCallRecord $record): bool => in_array($record->id, $used, true))
                     ->filter(fn (ToolCallRecord $record): bool => $record->tool?->nama === $toolName);
                 $record = $unused->first(fn (ToolCallRecord $record): bool => ($record->parameter ?? []) == $arguments) ?? $unused->first();

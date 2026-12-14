@@ -150,6 +150,7 @@ class StartAgentTurn
             $registeredTools = array_keys($this->tools->all());
             $steps = [];
             $approvedToolNames = [];
+            $runSteps = [];
 
             foreach ($plan['steps'] as $step) {
                 $stepId = (string) ($step['id'] ?? '');
@@ -169,6 +170,9 @@ class StartAgentTurn
 
                 if ($isApproved && $denied === null && in_array($toolName, $registeredTools, true)) {
                     $approvedToolNames[] = $toolName;
+                    // Each step keeps its own arguments, so two steps of one tool on different URLs both run.
+                    $arguments = is_array($step['arguments'] ?? null) ? $step['arguments'] : [];
+                    $runSteps[] = ['tool' => $toolName, 'arguments' => ['url' => $url] + $arguments];
                 }
             }
 
@@ -195,7 +199,7 @@ class StartAgentTurn
             } else {
                 // The tools run once, in RunScan; the agent's summary is chained after it.
                 $profile = $this->resolvePlanProfile($user, $approvedToolNames);
-                $scan = $this->startScan->handle($user, $target, $profile->id, then: function (Scan $scan) use ($session, $summary): RunAgentTurn {
+                $scan = $this->startScan->handle($user, $target, $profile->id, steps: $runSteps, then: function (Scan $scan) use ($session, $summary): RunAgentTurn {
                     Scan::query()->whereKey($scan->id)->update(['chat_session_id' => $session->id]);
 
                     return $summary($scan);
