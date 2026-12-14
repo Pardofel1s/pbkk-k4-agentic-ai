@@ -54,7 +54,7 @@ class AgentLoop
             return $this->say($session, $reply->content ?: 'Model tidak memberi jawaban.');
         }
 
-        if (StartAgentTurn::isCancelled($session)) {
+        if ($this->cancelled($session, $context)) {
             return $this->finishCancelled($session, $context);
         }
 
@@ -78,7 +78,7 @@ class AgentLoop
         $requestTimeout = $this->requestTimeout();
 
         for ($step = 0; $step < $maxSteps; $step++) {
-            if (StartAgentTurn::isCancelled($session)) {
+            if ($this->cancelled($session, $context)) {
                 return $this->finishCancelled($session, $context);
             }
 
@@ -88,7 +88,7 @@ class AgentLoop
 
             $reply = $this->llm->chat($messages);
 
-            if (StartAgentTurn::isCancelled($session)) {
+            if ($this->cancelled($session, $context)) {
                 return $this->finishCancelled($session, $context);
             }
 
@@ -104,7 +104,7 @@ class AgentLoop
             $messages[] = $reply->raw['choices'][0]['message'];
 
             foreach ($reply->toolCalls as $call) {
-                if (StartAgentTurn::isCancelled($session)) {
+                if ($this->cancelled($session, $context)) {
                     return $this->finishCancelled($session, $context);
                 }
 
@@ -126,7 +126,7 @@ class AgentLoop
      */
     public function runApprovedPlan(ChatSession $session, ToolContext $context): ChatMessage
     {
-        if (StartAgentTurn::isCancelled($session)) {
+        if ($this->cancelled($session, $context)) {
             return $this->finishCancelled($session, $context);
         }
 
@@ -160,7 +160,7 @@ class AgentLoop
         $usedScanToolCallIds = [];
 
         foreach ($plan['steps'] as $step) {
-            if (StartAgentTurn::isCancelled($session)) {
+            if ($this->cancelled($session, $context)) {
                 return $this->finishCancelled($session, $context);
             }
 
@@ -228,7 +228,7 @@ class AgentLoop
 
         $session->update(['pending_plan' => null]);
 
-        if (StartAgentTurn::isCancelled($session)) {
+        if ($this->cancelled($session, $context)) {
             return $this->finishCancelled($session, $context);
         }
 
@@ -238,7 +238,7 @@ class AgentLoop
 
         $reply = $this->llm->chat($messages, ['tools' => false]);
 
-        if (StartAgentTurn::isCancelled($session)) {
+        if ($this->cancelled($session, $context)) {
             return $this->finishCancelled($session, $context);
         }
 
@@ -257,7 +257,7 @@ class AgentLoop
 
         $planned = $this->planner->plan($session, $context, $objective);
 
-        if (StartAgentTurn::isCancelled($session)) {
+        if ($this->cancelled($session, $context)) {
             return $this->finishCancelled($session, $context);
         }
 
@@ -370,6 +370,18 @@ class AgentLoop
         return str_starts_with($output, 'Error:')
             ? $output
             : $this->guard->wrapUntrustedEvidence($call->name, $output);
+    }
+
+    /**
+     * Stop when the session's Batalkan was pressed (cache flag) or when the scan this
+     * turn works for was cancelled from the scan list; the status is read fresh from
+     * the database because the button runs in another request.
+     */
+    private function cancelled(ChatSession $session, ToolContext $context): bool
+    {
+        return StartAgentTurn::isCancelled($session)
+            || ($context->scan !== null
+                && Scan::query()->whereKey($context->scan->id)->value('status') === Scan::CANCELLED);
     }
 
     private function finishCancelled(ChatSession $session, ToolContext $context): ChatMessage
