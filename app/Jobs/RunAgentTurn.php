@@ -36,6 +36,8 @@ class RunAgentTurn implements ShouldQueue
         public int $targetId,
         public ?int $scanId = null,
         public ?string $lockOwner = null,
+        public bool $requireApproval = false,
+        public bool $executeApprovedPlan = false,
     ) {
     }
 
@@ -74,7 +76,15 @@ class RunAgentTurn implements ShouldQueue
             return;
         }
 
-        $loop->run($session, new ToolContext($user, $target, $scan));
+        $context = new ToolContext($user, $target, $scan);
+
+        if ($this->executeApprovedPlan) {
+            $loop->runApprovedPlan($session, $context);
+
+            return;
+        }
+
+        $loop->run($session, $context, $this->requireApproval);
     }
 
     /**

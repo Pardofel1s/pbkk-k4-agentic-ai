@@ -32,7 +32,14 @@ class RunScan implements ShouldQueue
     /** Up to 5 tools of ToolExecutor::MAX_SECONDS each. */
     public int $timeout = 660;
 
-    public function __construct(public int $scanId, public int $userId)
+    /** Steps of an approved AI plan that fit in $timeout; later steps are not run (and are reported as such). */
+    public const MAX_STEPS = 5;
+
+    /**
+     * @param  list<array{tool: string, arguments: array<string, mixed>}>  $steps  Steps of an approved AI plan, each run
+     *                                                                            with its own arguments. Empty: every tool of the profile once on the base URL.
+     */
+    public function __construct(public int $scanId, public int $userId, public array $steps = [])
     {
     }
 
@@ -59,19 +66,20 @@ class RunScan implements ShouldQueue
         $scan->update(['status' => Scan::RUNNING, 'started_at' => now()]);
 
         try {
-            $names = array_values(array_intersect($scan->scanProfile->pengaturan['tools'] ?? [], array_keys($tools->all())));
             $context = new ToolContext($user, $scan->target, $scan);
-            $url = $scan->target->base_url;
+            $steps = $this->runnableSteps($scan, array_keys($tools->all()));
             $checkedTools = [];
 
-            foreach ($names as $i => $name) {
+            foreach ($steps as $i => ['tool' => $name, 'arguments' => $arguments]) {
+                $url = (string) ($arguments['url'] ?? $scan->target->base_url);
+
                 if ($scan->fresh()->status === Scan::CANCELLED) {
                     $scan->update(['finished_at' => now()]);
 
                     return;
                 }
 
-                $output = $executor->execute(new ToolCall("scan-{$scan->id}-{$i}", $name, ['url' => $url]), null, $context);
+                $output = $executor->execute(new ToolCall("scan-{$scan->id}-{$i}", $name, $arguments), null, $context);
 
                 if ($rules->checked($output)) {
                     $checkedTools[] = $name;
@@ -88,7 +96,7 @@ class RunScan implements ShouldQueue
                     ]);
                 }
 
-                $scan->update(['progress' => intdiv(($i + 1) * 100, max(1, count($names)))]);
+                $scan->update(['progress' => intdiv(($i + 1) * 100, max(1, count($steps)))]);
             }
 
             $scan->update(['status' => Scan::COMPLETED, 'progress' => 100, 'finished_at' => now()]);
@@ -98,6 +106,27 @@ class RunScan implements ShouldQueue
             report($e);
             $scan->update(['status' => Scan::FAILED, 'finished_at' => now()]);
         }
+    }
+
+    /**
+     * What this scan runs. Plan steps are kept only when their tool is in the scan's profile
+     * (the profile is what the visibility check above approved), and each tool validates
+     * and scope-checks its own arguments.
+     *
+     * @param  list<string>  $registered
+     * @return list<array{tool: string, arguments: array<string, mixed>}>
+     */
+    private function runnableSteps(Scan $scan, array $registered): array
+    {
+        $names = array_values(array_intersect($scan->scanProfile->pengaturan['tools'] ?? [], $registered));
+
+        if ($this->steps === []) {
+            return array_map(fn (string $name): array => ['tool' => $name, 'arguments' => ['url' => $scan->target->base_url]], $names);
+        }
+
+        $steps = array_values(array_filter($this->steps, fn (array $step): bool => in_array($step['tool'] ?? null, $names, true)));
+
+        return array_slice($steps, 0, self::MAX_STEPS);
     }
 
     /**

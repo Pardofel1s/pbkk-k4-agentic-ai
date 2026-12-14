@@ -175,6 +175,7 @@ class LlmClient
         $body = $response->toPsrResponse()->getBody();
         $eventData = [];
         $content = '';
+        $filter = new ThinkTagFilter();
         $usage = [];
         $finished = false;
 
@@ -247,10 +248,13 @@ class LlmClient
                     $usage = array_replace($usage, $chunk['usage']);
                 }
 
-                // shortcut: a leaked "...</think>" prefix is only stripped from the final response, not from live chunks; buffer the stream if users notice it.
                 if ($text !== '') {
-                    $content .= $text;
-                    $onChunk($text);
+                    $filtered = $filter->push($text);
+
+                    if ($filtered !== '') {
+                        $content .= $filtered;
+                        $onChunk($filtered);
+                    }
                 }
 
                 if (isset($choice['finish_reason'])) {
@@ -268,6 +272,13 @@ class LlmClient
 
         if (! $finished) {
             throw new ConnectionException('LLM response stream ended before completion.');
+        }
+
+        $trailing = $filter->flush();
+
+        if ($trailing !== '') {
+            $content .= $trailing;
+            $onChunk($trailing);
         }
 
         if (trim($content) === '') {

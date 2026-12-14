@@ -111,3 +111,36 @@ it('emits an error after a partial answer without saving an incomplete log', fun
     $this->assertDatabaseCount('chat_logs', 0);
     Http::assertSentCount(1);
 });
+
+it('never emits </think> text in /api/chat-ai/stream chunks or saved chat logs', function (): void {
+    $sse = <<<'SSE'
+data: {"model":"qwen3:14b","choices":[{"delta":{"content":"<think>Berpikir pelan...</thi"},"finish_reason":null}]}
+
+data: {"model":"qwen3:14b","choices":[{"delta":{"content":"nk>\nPasang header HSTS."},"finish_reason":"stop"}]}
+
+data: {"model":"qwen3:14b","choices":[],"usage":{"prompt_tokens":8,"completion_tokens":4,"total_tokens":12}}
+
+data: [DONE]
+
+SSE;
+    Http::fake(['llm.test/*' => Http::response($sse, 200, [
+        'Content-Type' => 'text/event-stream',
+    ])]);
+    Sanctum::actingAs($this->user);
+
+    $response = $this->postJson('/api/chat-ai/stream', ['prompt' => 'Apa itu HSTS?'])
+        ->assertOk()
+        ->assertStreamed();
+    $content = $response->streamedContent();
+
+    expect($content)->toContain("event: chunk\ndata: {\"text\":\"Pasang header HSTS.\"}\n\n")
+        ->toContain("event: done\n")
+        ->not->toContain('</think>')
+        ->not->toContain('<think>')
+        ->not->toContain('Berpikir pelan');
+
+    $this->assertDatabaseHas('chat_logs', [
+        'user_id' => $this->user->id,
+        'ai_response' => 'Pasang header HSTS.',
+    ]);
+});

@@ -84,3 +84,19 @@ it('stores test account passwords encrypted', function () {
     expect(DB::table('target_test_accounts')->value('encrypted_password'))->not->toBe('rahasia123')
         ->and($account->fresh()->encrypted_password)->toBe('rahasia123');
 });
+
+it('links one chat session to one target and multiple scans', function () {
+    $user = User::factory()->create()->assignRole('client');
+    $target = Target::factory()->for($user)->create(['status_verifikasi' => Target::VERIFIED]);
+    $session = ChatSession::factory()->for($user)->create(['target_id' => $target->id]);
+
+    $first = Scan::factory()->for($target)->create();
+    $second = Scan::factory()->for($target)->create(['retest_of_id' => $first->id]);
+
+    Scan::query()->whereIn('id', [$first->id, $second->id])->update(['chat_session_id' => $session->id]);
+
+    $session->refresh()->load(['target', 'scans']);
+
+    expect($session->target->is($target))->toBeTrue()
+        ->and($session->scans->pluck('id')->all())->toBe([$first->id, $second->id]);
+});

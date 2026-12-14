@@ -1,38 +1,235 @@
 <?php
 
 use App\Livewire\Actions\Logout;
+use App\Models\ChatSession;
+use App\Models\Target;
+use Livewire\Attributes\On;
 use Livewire\Volt\Component;
 
 new class extends Component
 {
+    public ?int $activeSessionId = null;
+
+    public function mount(): void
+    {
+        $user = auth()->user();
+
+        if ($user->can('chat.use')) {
+            $this->activeSessionId = (int) ($user->chatSessions()->latest('id')->value('id') ?: 0) ?: null;
+        }
+    }
+
+    #[On('agent-session-selected')]
+    public function syncActiveSession(int $sessionId): void
+    {
+        $this->activeSessionId = $sessionId;
+    }
+
+    #[On('agent-session-created')]
+    public function handleSessionCreated(int $sessionId): void
+    {
+        $this->activeSessionId = $sessionId;
+    }
+
     public function logout(Logout $logout): void
     {
         $logout();
         $this->redirect('/', navigate: true);
     }
+
+    public function with(): array
+    {
+        $user = auth()->user();
+        $isAgent = request()->routeIs('agent.chat');
+
+        $coreItems = array_values(array_filter([
+            [
+                'route' => 'agent.chat',
+                'icon' => 'sparkles',
+                'label' => 'Chat AI',
+                'visible' => $user->can('create', ChatSession::class),
+                'active' => $isAgent,
+            ],
+            [
+                'route' => 'targets.index',
+                'icon' => 'target',
+                'label' => 'Target',
+                'visible' => $user->can('viewAny', Target::class),
+                'active' => request()->routeIs('targets.*'),
+            ],
+            [
+                'route' => 'scans.index',
+                'icon' => 'scan',
+                'label' => 'Pemindaian',
+                'visible' => true,
+                'active' => request()->routeIs('scans.*', 'executions.*'),
+            ],
+            [
+                'route' => 'findings.index',
+                'icon' => 'shield',
+                'label' => 'Temuan',
+                'visible' => true,
+                'active' => request()->routeIs('findings.*'),
+            ],
+        ], fn (array $item): bool => $item['visible']));
+
+        $moreItems = array_values(array_filter([
+            ['route' => 'dashboard', 'icon' => 'grid', 'label' => 'Ringkasan', 'visible' => true, 'active' => request()->routeIs('dashboard')],
+            ['route' => 'reports.index', 'icon' => 'file', 'label' => 'Laporan', 'visible' => true, 'active' => request()->routeIs('reports.*')],
+            ['route' => 'certificates.index', 'icon' => 'award', 'label' => 'Sertifikat', 'visible' => true, 'active' => request()->routeIs('certificates.*')],
+            ['route' => 'scan-profiles.index', 'icon' => 'settings', 'label' => 'Profil scan', 'visible' => true, 'active' => request()->routeIs('scan-profiles.*')],
+            ['route' => 'tools.index', 'icon' => 'tool', 'label' => 'Katalog tool', 'visible' => true, 'active' => request()->routeIs('tools.*')],
+            ['route' => 'vulnerability-types.index', 'icon' => 'code', 'label' => 'Jenis kerentanan', 'visible' => true, 'active' => request()->routeIs('vulnerability-types.*')],
+            ['route' => 'users.index', 'icon' => 'users', 'label' => 'Pengguna & akses', 'visible' => true, 'active' => request()->routeIs('users.*')],
+        ], fn (array $item): bool => $item['visible']));
+
+        $chatHistory = $user->can('chat.use')
+            ? $user->chatSessions()->with('target')->latest('id')->take(15)->get()
+            : collect();
+
+        return [
+            'user' => $user,
+            'isAgent' => $isAgent,
+            'moreDefaultOpen' => request()->routeIs('dashboard', 'reports.*', 'certificates.*', 'scan-profiles.*', 'tools.*', 'vulnerability-types.*', 'users.*', 'settings', 'profile'),
+            'coreItems' => $coreItems,
+            'moreItems' => $moreItems,
+            'chatHistory' => $chatHistory,
+            'canCreateChat' => $user->can('create', ChatSession::class),
+            'canUseChat' => $user->can('chat.use'),
+        ];
+    }
 }; ?>
 
 <div>
     <div x-cloak x-show="navigationOpen" class="fixed inset-0 z-30 bg-black/70 md:hidden" @click="navigationOpen = false; $nextTick(() => document.getElementById('open-workspace-navigation')?.focus())" aria-hidden="true"></div>
-    <aside id="workspace-navigation" class="sidebar" :inert="isMobile && !navigationOpen" :class="{ 'is-open': navigationOpen }" @keydown.tab="if (isMobile && navigationOpen) { const items = [...$el.querySelectorAll('a,button')].filter(el => el.offsetParent !== null); if ($event.shiftKey && document.activeElement === items[0]) { $event.preventDefault(); items.at(-1).focus(); } else if (!$event.shiftKey && document.activeElement === items.at(-1)) { $event.preventDefault(); items[0].focus(); } }">
-        <button id="close-workspace-navigation" type="button" class="icon-btn absolute right-2 top-2 md:hidden" @click="navigationOpen = false; $nextTick(() => document.getElementById('open-workspace-navigation')?.focus())" aria-label="Tutup navigasi"><x-jejaksa.icon name="close" /></button>
-        <a href="{{ route('home') }}" aria-label="Jejaksa beranda" wire:navigate><img class="brand-lockup" src="{{ asset('brand/jejaksa-logo-dark.svg') }}" alt="jejaksa" width="150" height="53"></a>
-        @php($user = auth()->user())
-        <div class="workspace-picker"><span class="flex h-8 w-8 items-center justify-center rounded-md border border-teal-700 bg-teal-950 text-teal-200"><x-jejaksa.icon name="shield" size="17" /></span><div><div class="text-xs font-semibold">Jejaksa Lab</div><div class="text-[10px] muted capitalize">Workspace {{ $user->getRoleNames()->implode(', ') }}</div></div></div>
-        <nav aria-label="Navigasi workspace" class="flex-1 overflow-y-auto">
-            @foreach([
-                'Workspace' => [['dashboard','grid','Ringkasan',true],['targets.index','target','Target',$user->can('viewAny', App\Models\Target::class)],['scans.index','scan','Pemindaian',true],['findings.index','shield','Temuan',true],['agent.chat','sparkles','Asisten AI',$user->can('create', App\Models\ChatSession::class)]],
-                'Output' => [['reports.index','file','Laporan',true],['certificates.index','award','Sertifikat',true]],
-                'Konfigurasi' => [['scan-profiles.index','settings','Profil scan',true],['tools.index','tool','Katalog tool',true],['vulnerability-types.index','code','Jenis kerentanan',true],['users.index','users','Pengguna & akses',true]],
-            ] as $group => $items)
-                <p class="nav-group">{{ $group }}</p>
-                @foreach(array_filter($items, fn ($item) => $item[3]) as [$route, $icon, $label])
-                    @php($active = request()->routeIs(in_array($route, ['dashboard', 'agent.chat'], true) ? $route : str_replace('.index', '.*', $route)))
-                    <a href="{{ route($route) }}" wire:navigate class="nav-item {{ $active ? 'active' : '' }}" @if($active) aria-current="page" @endif><x-jejaksa.icon :name="$icon" size="18" /><span>{{ $label }}</span></a>
-                @endforeach
+    <aside
+        id="workspace-navigation"
+        class="sidebar sidebar--unified"
+        :inert="isMobile && !navigationOpen"
+        :class="{ 'is-open': navigationOpen }"
+        x-data="{ moreOpen: {{ $moreDefaultOpen ? 'true' : 'false' }} }"
+        @keydown.tab="if (isMobile && navigationOpen) { const items = [...$el.querySelectorAll('a,button')].filter(el => el.offsetParent !== null); if ($event.shiftKey && document.activeElement === items[0]) { $event.preventDefault(); items.at(-1).focus(); } else if (!$event.shiftKey && document.activeElement === items.at(-1)) { $event.preventDefault(); items[0].focus(); } }"
+    >
+        {{-- Brand --}}
+        <div class="flex items-center justify-between gap-2 px-1.5 pb-4 pt-0.5">
+            <a href="{{ route('home') }}" aria-label="Jejaksa beranda" wire:navigate class="inline-flex items-center">
+                <img class="h-6 w-auto" src="{{ asset('brand/jejaksa-logo-dark.svg') }}" alt="jejaksa" width="100" height="35">
+            </a>
+            <button id="close-workspace-navigation" type="button" class="icon-btn !h-7 !w-7 md:hidden" @click="navigationOpen = false; $nextTick(() => document.getElementById('open-workspace-navigation')?.focus())" aria-label="Tutup navigasi">
+                <x-jejaksa.icon name="close" size="15" />
+            </button>
+        </div>
+
+        {{-- Primary New Action --}}
+        @if($isAgent && $canCreateChat)
+            <button
+                type="button"
+                @click="$dispatch('agent-session-new'); navigationOpen = false"
+                class="mb-3 flex w-full items-center justify-between rounded-lg border border-white/[0.07] bg-white/[0.035] px-2.5 py-2 text-[12.5px] font-medium text-neutral-100 transition-colors hover:border-white/[0.14] hover:bg-white/[0.07]"
+            >
+                <span class="inline-flex items-center gap-2">
+                    <x-jejaksa.icon name="plus" size="14" class="text-white" />
+                    <span>Obrolan baru</span>
+                </span>
+            </button>
+        @elseif($canCreateChat)
+            <a
+                href="{{ route('agent.chat') }}"
+                wire:navigate
+                class="mb-3 flex w-full items-center justify-between rounded-lg border border-white/[0.07] bg-white/[0.035] px-2.5 py-2 text-[12.5px] font-medium text-neutral-100 transition-colors hover:border-white/[0.14] hover:bg-white/[0.07]"
+            >
+                <span class="inline-flex items-center gap-2">
+                    <x-jejaksa.icon name="plus" size="14" class="text-white" />
+                    <span>Obrolan baru</span>
+                </span>
+            </a>
+        @endif
+
+        {{-- 4 Core Navigation Items + Collapsible Lainnya --}}
+        <nav aria-label="Navigasi workspace" class="space-y-0.5">
+            @foreach($coreItems as $item)
+                <a href="{{ route($item['route']) }}" wire:navigate class="nav-item !py-2 {{ $item['active'] ? 'active' : '' }}" @if($item['active']) aria-current="page" @endif>
+                    <x-jejaksa.icon :name="$item['icon']" size="15" />
+                    <span>{{ $item['label'] }}</span>
+                </a>
             @endforeach
+
+            <button
+                type="button"
+                @click="moreOpen = !moreOpen"
+                class="nav-item w-full justify-between !py-2 text-neutral-500"
+                :aria-expanded="moreOpen"
+            >
+                <span class="inline-flex items-center gap-2.5">
+                    <x-jejaksa.icon name="grid" size="14" />
+                    <span>Lainnya</span>
+                </span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="transition-transform duration-150" :class="{ 'rotate-90': moreOpen }" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+            </button>
+
+            <div x-cloak x-show="moreOpen" class="space-y-0.5 pl-3 pt-0.5">
+                @foreach($moreItems as $item)
+                    <a href="{{ route($item['route']) }}" wire:navigate class="nav-item !py-1.5 text-xs {{ $item['active'] ? 'active' : '' }}" @if($item['active']) aria-current="page" @endif>
+                        <x-jejaksa.icon :name="$item['icon']" size="13" />
+                        <span>{{ $item['label'] }}</span>
+                    </a>
+                @endforeach
+            </div>
         </nav>
-        <div class="mt-4 border-t border-slate-800 pt-3"><a class="nav-item {{ request()->routeIs('settings', 'profile') ? 'active' : '' }}" href="{{ route('settings') }}" wire:navigate><x-jejaksa.icon name="settings" size="18" />Pengaturan</a><button type="button" wire:click="logout" class="nav-item w-full"><x-jejaksa.icon name="logout" size="18" />Keluar</button></div>
-        <div class="mt-3 flex items-center gap-3 border-t border-slate-800 px-3 pt-4"><span class="avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 2)) }}</span><div class="min-w-0"><p class="truncate text-xs font-medium" x-data="{{ json_encode(['name' => auth()->user()->name]) }}" x-text="name" @profile-updated.window="name = $event.detail.name"></p><p class="truncate text-[10px] muted">{{ auth()->user()->email }}</p></div></div>
+
+        {{-- Unified History Rail right inside the same sidebar --}}
+        @if($canUseChat)
+            <div class="mt-4 flex min-h-0 flex-1 flex-col border-t border-white/[0.06] pt-3.5">
+                <p class="mb-2 px-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-500">Riwayat Chat</p>
+                <div class="flex-1 space-y-0.5 overflow-y-auto pr-0.5">
+                    @forelse($chatHistory as $item)
+                        @if($isAgent)
+                            <button
+                                type="button"
+                                wire:key="nav-chat-{{ $item->id }}"
+                                @click="$dispatch('agent-session-selected', { sessionId: {{ $item->id }} }); navigationOpen = false"
+                                class="ai-rail-item {{ $activeSessionId === $item->id ? 'is-active' : '' }}"
+                            >
+                                <p class="truncate text-[12.5px] {{ $activeSessionId === $item->id ? 'font-medium text-white' : 'text-neutral-300' }}">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
+                                <p class="mt-0.5 truncate text-[10px] text-neutral-500 mono">{{ $item->target?->nama ?? ($item->model_llm ?? config('llm.model')) }}</p>
+                            </button>
+                        @else
+                            <a
+                                href="{{ route('agent.chat') }}"
+                                wire:navigate
+                                wire:key="nav-chat-link-{{ $item->id }}"
+                                class="ai-rail-item"
+                            >
+                                <p class="truncate text-[12.5px] text-neutral-300">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
+                                <p class="mt-0.5 truncate text-[10px] text-neutral-500 mono">{{ $item->target?->nama ?? $item->created_at?->diffForHumans(short: true) }}</p>
+                            </a>
+                        @endif
+                    @empty
+                        <p class="px-2.5 py-3 text-xs text-neutral-600">Belum ada sesi.</p>
+                    @endforelse
+                </div>
+            </div>
+        @else
+            <div class="flex-1"></div>
+        @endif
+
+        {{-- Compact Bottom User & Actions Row (Account avatar keeps its color) --}}
+        <div class="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+            <a href="{{ route('profile') }}" wire:navigate class="flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.04]">
+                <span class="avatar !h-7 !w-7 !text-[11px]">{{ mb_strtoupper(mb_substr($user->name, 0, 2)) }}</span>
+                <div class="min-w-0">
+                    <p class="truncate text-xs font-medium text-neutral-100" x-data="{{ json_encode(['name' => $user->name]) }}" x-text="name" @profile-updated.window="name = $event.detail.name"></p>
+                    <p class="truncate text-[10px] capitalize text-neutral-500">{{ $user->getRoleNames()->implode(', ') }}</p>
+                </div>
+            </a>
+            <div class="flex shrink-0 items-center gap-0.5">
+                <a href="{{ route('settings') }}" wire:navigate class="icon-btn !h-7 !w-7" aria-label="Pengaturan" title="Pengaturan">
+                    <x-jejaksa.icon name="settings" size="14" />
+                </a>
+                <button type="button" wire:click="logout" class="icon-btn !h-7 !w-7" aria-label="Keluar" title="Keluar">
+                    <x-jejaksa.icon name="logout" size="14" />
+                </button>
+            </div>
+        </div>
     </aside>
 </div>

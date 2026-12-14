@@ -18,4 +18,15 @@
 <text x="12" y="50">user_id FK → users.id (opsional)</text>
 <text x="12" y="78">is_builtin boolean</text>
 <text x="12" y="106">Pemilik dihapus → user_id menjadi NULL</text>
+</g><g id="session-target-scans" transform="translate(1815 30)" font-family="Trebuchet MS, Verdana, Arial, sans-serif" font-size="15" fill="#333">
+<title>AI session target and scan links</title>
+<rect x="0" y="0" width="370" height="171" rx="3" fill="#fff" stroke="#999"/>
+<rect x="1" y="1" width="368" height="29" fill="#eee"/>
+<text x="185" y="21" text-anchor="middle" font-weight="bold">chat_sessions &amp; scans — sesi AI</text>
+<path d="M0 31H370 M0 59H370 M0 87H370 M0 115H370 M0 143H370" fill="none" stroke="#ddd"/>
+<text x="12" y="50">chat_sessions.target_id FK → targets.id</text>
+<text x="12" y="78">chat_sessions.pending_plan json (opsional)</text>
+<text x="12" y="106">chat_sessions.deny_paths json (opsional)</text>
+<text x="12" y="134">scans.chat_session_id FK → chat_sessions.id</text>
+<text x="12" y="162">1 sesi = 1 target, dapat berisi beberapa scan</text>
 </g></svg>
