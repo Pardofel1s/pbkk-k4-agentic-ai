@@ -1,7 +1,12 @@
 <div class="page-head">
     <div>
         <h1 class="page-title">Katalog tool</h1>
-        <p class="page-description">Tool DAST yang bisa dijalankan scan dan agent AI. Nyalakan atau matikan sesuai kebutuhan perangkat Anda.</p>
+        <p class="page-description">
+            Tool DAST yang bisa dijalankan scan dan agent AI.
+            @if($canManageTools)
+                Nyalakan atau matikan sesuai kebutuhan perangkat Anda.
+            @endif
+        </p>
     </div>
 </div>
 <div class="info-box mb-6">Tool nonaktif ditolak oleh scan dan agent AI. Semua tool hanya mengirim request ke host di dalam scope target.</div>

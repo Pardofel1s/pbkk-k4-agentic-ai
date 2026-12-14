@@ -3,10 +3,15 @@
 namespace App\Services\Llm;
 
 use App\Models\LlmSetting;
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriComparator;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -31,9 +36,7 @@ class LlmConfig
 
     public function baseUrl(): string
     {
-        $stored = $this->stored();
-
-        return rtrim(trim((string) ($stored?->base_url ?: config('llm.base_url', ''))), '/');
+        return $this->effectiveBaseUrl($this->stored());
     }
 
     public function model(): string
@@ -45,15 +48,7 @@ class LlmConfig
 
     public function apiKey(): ?string
     {
-        $storedKey = $this->storedApiKey($this->stored());
-
-        if ($storedKey !== null) {
-            return $storedKey;
-        }
-
-        $envKey = trim((string) config('llm.api_key', ''));
-
-        return $envKey !== '' ? $envKey : null;
+        return $this->effectiveApiKey($this->stored());
     }
 
     public function hasStoredApiKey(): bool
@@ -71,11 +66,13 @@ class LlmConfig
      */
     public function apiKeySource(): string
     {
-        if ($this->hasStoredApiKey()) {
+        $record = $this->stored();
+
+        if ($this->storedApiKey($record) !== null) {
             return 'database';
         }
 
-        return trim((string) config('llm.api_key', '')) !== '' ? 'env' : 'none';
+        return $this->effectiveApiKey($record) !== null ? 'env' : 'none';
     }
 
     public function ollamaEnabled(): bool
@@ -108,10 +105,12 @@ class LlmConfig
      */
     public function remoteProvider(): array
     {
+        $record = $this->stored();
+
         return [
-            'base_url' => $this->baseUrl(),
-            'model' => $this->model(),
-            'api_key' => $this->apiKey(),
+            'base_url' => $this->effectiveBaseUrl($record),
+            'model' => trim((string) ($record?->model ?: config('llm.model', ''))),
+            'api_key' => $this->effectiveApiKey($record),
             'connect_timeout' => 5,
             'timeout' => (int) config('llm.timeout', 120),
         ];
@@ -164,38 +163,47 @@ class LlmConfig
     }
 
     /**
-     * Persist updated LLM settings. Leaving api_key blank preserves any
-     * existing encrypted key so users can edit model/URL safely.
+     * Persist updated LLM settings. A blank API key preserves the encrypted key
+     * for edits within the same origin.
      *
      * @param  array{base_url: string, model: string, api_key?: ?string, ollama_enabled: bool, ollama_base_url?: ?string, ollama_model?: ?string}  $data
      */
-    public function save(array $data): LlmSetting
+    public function save(array $data, string $apiKeyField = 'api_key'): LlmSetting
     {
-        $record = LlmSetting::query()->orderBy('id')->first() ?? new LlmSetting();
+        return DB::transaction(function () use ($data, $apiKeyField): LlmSetting {
+            $record = LlmSetting::query()->orderBy('id')->lockForUpdate()->first() ?? new LlmSetting();
+            $baseUrl = rtrim(trim($data['base_url']), '/');
+            $incomingKey = trim((string) ($data['api_key'] ?? ''));
 
-        $record->base_url = rtrim(trim($data['base_url']), '/');
-        $record->model = trim($data['model']);
-        $record->ollama_enabled = (bool) $data['ollama_enabled'];
+            if ($incomingKey === '' && $record->getRawOriginal('api_key') !== null
+                && ! $this->sameOrigin($baseUrl, $this->effectiveBaseUrl($record))) {
+                throw ValidationException::withMessages([
+                    $apiKeyField => 'Untuk alamat gateway baru, isi API key yang baru atau hapus key tersimpan terlebih dahulu.',
+                ]);
+            }
 
-        $ollamaBaseUrl = trim((string) ($data['ollama_base_url'] ?? ''));
-        $ollamaModel = trim((string) ($data['ollama_model'] ?? ''));
+            $record->base_url = $baseUrl;
+            $record->model = trim($data['model']);
+            $record->ollama_enabled = (bool) $data['ollama_enabled'];
 
-        $record->ollama_base_url = $ollamaBaseUrl !== '' ? rtrim($ollamaBaseUrl, '/') : null;
-        $record->ollama_model = $ollamaModel !== '' ? $ollamaModel : null;
+            $ollamaBaseUrl = trim((string) ($data['ollama_base_url'] ?? ''));
+            $ollamaModel = trim((string) ($data['ollama_model'] ?? ''));
 
-        $incomingKey = trim((string) ($data['api_key'] ?? ''));
+            $record->ollama_base_url = $ollamaBaseUrl !== '' ? rtrim($ollamaBaseUrl, '/') : null;
+            $record->ollama_model = $ollamaModel !== '' ? $ollamaModel : null;
 
-        if ($incomingKey !== '') {
-            $record->api_key = $incomingKey;
-        }
+            if ($incomingKey !== '') {
+                $record->api_key = $incomingKey;
+            }
 
-        $record->save();
+            $record->save();
 
-        return $record;
+            return $record;
+        });
     }
 
     /**
-     * Clear the encrypted API key stored in the database (falls back to .env if set).
+     * Clear the encrypted API key, allowing the default key on its own origin.
      */
     public function clearApiKey(): void
     {
@@ -218,11 +226,17 @@ class LlmConfig
      */
     public function testConnection(array $overrides = []): array
     {
+        $record = $this->stored();
+        $effectiveBaseUrl = $this->effectiveBaseUrl($record);
         $baseUrl = rtrim(trim((string) ($overrides['base_url'] ?? '')), '/');
-        $baseUrl = $baseUrl !== '' ? $baseUrl : $this->baseUrl();
+        $baseUrl = $baseUrl !== '' ? $baseUrl : $effectiveBaseUrl;
 
         $incomingKey = trim((string) ($overrides['api_key'] ?? ''));
-        $apiKey = $incomingKey !== '' ? $incomingKey : $this->apiKey();
+        $apiKey = $incomingKey !== '' ? $incomingKey : null;
+
+        if ($apiKey === null && $this->sameOrigin($baseUrl, $effectiveBaseUrl)) {
+            $apiKey = $this->effectiveApiKey($record);
+        }
 
         $ollamaEnabled = array_key_exists('ollama_enabled', $overrides)
             ? (bool) $overrides['ollama_enabled']
@@ -279,6 +293,7 @@ class LlmConfig
             $request = Http::baseUrl($baseUrl)
                 ->connectTimeout($connectTimeout)
                 ->timeout($timeout)
+                ->withoutRedirecting()
                 ->acceptJson();
 
             if ($apiKey !== null && $apiKey !== '') {
@@ -303,6 +318,38 @@ class LlmConfig
             return ['ok' => false, 'status' => $status, 'message' => "{$host} merespons HTTP {$status}."];
         } catch (ConnectionException) {
             return ['ok' => false, 'status' => null, 'message' => "Tidak dapat menghubungi {$host}."];
+        }
+    }
+
+    private function effectiveBaseUrl(?LlmSetting $record): string
+    {
+        return rtrim(trim((string) ($record?->base_url ?: config('llm.base_url', ''))), '/');
+    }
+
+    private function effectiveApiKey(?LlmSetting $record): ?string
+    {
+        $storedKey = $this->storedApiKey($record);
+        if ($storedKey !== null) {
+            return $storedKey;
+        }
+
+        $envKey = trim((string) config('llm.api_key', ''));
+        $envUrl = trim((string) config('llm.base_url', ''));
+
+        return $envKey !== '' && $this->sameOrigin($this->effectiveBaseUrl($record), $envUrl) ? $envKey : null;
+    }
+
+    private function sameOrigin(string $left, string $right): bool
+    {
+        try {
+            $origin = new Uri($left);
+            $candidate = new Uri($right);
+
+            return $origin->getHost() !== ''
+                && in_array($origin->getScheme(), ['http', 'https'], true)
+                && ! UriComparator::isCrossOrigin($origin, $candidate);
+        } catch (InvalidArgumentException) {
+            return false;
         }
     }
 

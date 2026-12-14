@@ -19,9 +19,9 @@ class CreateTarget
 
     /**
      * Register a target. There is no manual verification: the host of base_url must be
-     * active in the allowlist, and the target starts verified. When the caller explicitly
-     * confirms ownership/written authorization, the target host is automatically enabled
-     * in the local allowlist while TargetScope keeps enforcing scope on every request.
+     * active in the allowlist, and the target starts verified. In NativePHP desktop,
+     * ownership confirmation enables the host in the local allowlist. TargetScope
+     * keeps enforcing scope on every request.
      *
      * @param  array<string, mixed>  $input
      */
@@ -37,7 +37,7 @@ class CreateTarget
             'confirm_ownership' => ['sometimes', 'boolean'],
         ])->validate();
 
-        if ((bool) ($data['confirm_ownership'] ?? false)) {
+        if ((bool) config('nativephp-internal.running', false) && (bool) ($data['confirm_ownership'] ?? false)) {
             $host = AllowedHost::normalize((string) parse_url($data['base_url'], PHP_URL_HOST));
 
             if (AllowedHost::isValidHost($host)) {

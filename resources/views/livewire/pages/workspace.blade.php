@@ -314,7 +314,7 @@ new #[Layout('layouts.app')] class extends Component {
         }
 
         $fields = ['nama' => $data['nama'], 'base_url' => rtrim($data['base_url'], '/'), 'lingkungan' => $data['lingkungan']];
-        $confirmOwnership = (bool) ($data['confirm_ownership'] ?? false);
+        $confirmOwnership = (bool) config('nativephp-internal.running', false) && (bool) ($data['confirm_ownership'] ?? false);
 
         if ($this->record) {
             $target = $this->item();
@@ -548,15 +548,20 @@ new #[Layout('layouts.app')] class extends Component {
     {
         $user = auth()->user();
 
-        return $user !== null && ($user->can('chat.use') || $user->can('users.manage'));
+        return $user !== null
+            && ($user->can('users.manage') || ((bool) config('nativephp-internal.running', false) && $user->can('chat.use')));
     }
 
     public function saveLlmSettings(LlmConfig $llmConfig): void
     {
-        abort_unless($this->canConfigureLlm(), 403);
-        $validated = $this->validate(LlmConfig::validationRules('llmForm.'))['llmForm'];
+        try {
+            abort_unless($this->canConfigureLlm(), 403);
+            $validated = $this->validate(LlmConfig::validationRules('llmForm.'))['llmForm'];
+            $llmConfig->save($validated, 'llmForm.api_key');
+        } finally {
+            $this->llmForm['api_key'] = '';
+        }
 
-        $llmConfig->save($validated);
         $this->llmForm = $llmConfig->formDefaults();
         $this->llmTestResult = null;
         $this->notice = 'Konfigurasi AI disimpan. Berlaku langsung tanpa perlu restart atau edit .env.';
@@ -569,15 +574,18 @@ new #[Layout('layouts.app')] class extends Component {
         $llmConfig->clearApiKey();
         $this->llmForm['api_key'] = '';
         $this->llmTestResult = null;
-        $this->notice = 'API key tersimpan dihapus. Aplikasi akan memakai key dari .env jika tersedia.';
+        $this->notice = 'API key tersimpan dihapus. Key bawaan .env dipakai jika tersedia dan alamat gateway cocok.';
     }
 
     public function testLlmConnection(LlmConfig $llmConfig): void
     {
-        abort_unless($this->canConfigureLlm(), 403);
-        $validated = $this->validate(LlmConfig::validationRules('llmForm.'))['llmForm'];
-
-        $this->llmTestResult = $llmConfig->testConnection($validated);
+        try {
+            abort_unless($this->canConfigureLlm(), 403);
+            $validated = $this->validate(LlmConfig::validationRules('llmForm.'))['llmForm'];
+            $this->llmTestResult = $llmConfig->testConnection($validated);
+        } finally {
+            $this->llmForm['api_key'] = '';
+        }
     }
 
     public function toggleTool(int $toolId): void

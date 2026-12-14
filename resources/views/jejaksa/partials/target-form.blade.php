@@ -19,15 +19,17 @@
                 <input id="target-url" type="url" wire:model="targetForm.base_url" required placeholder="https://staging.contoh.co.id">
                 <p class="text-xs muted">Gunakan HTTP/HTTPS. Jangan sertakan password atau token di URL.</p>
             </div>
-            <div class="sm:col-span-2 rounded-lg border border-slate-700/80 bg-slate-900/40 p-4">
-                <label class="flex cursor-pointer items-start gap-3 text-sm">
-                    <input id="target-confirm-ownership" type="checkbox" wire:model="targetForm.confirm_ownership" class="mt-0.5 rounded">
-                    <span>
-                        Saya pemilik sistem ini atau memiliki izin tertulis untuk mengujinya
-                        <span class="mt-1 block text-xs muted">Jika dicentang, host pada Base URL otomatis diaktifkan di daftar izin lokal. Anda bisa mencabutnya kapan saja di Pengaturan.</span>
-                    </span>
-                </label>
-            </div>
+            @if((bool) config('nativephp-internal.running', false))
+                <div class="sm:col-span-2 rounded-lg border border-slate-700/80 bg-slate-900/40 p-4">
+                    <label class="flex cursor-pointer items-start gap-3 text-sm">
+                        <input id="target-confirm-ownership" type="checkbox" wire:model="targetForm.confirm_ownership" class="mt-0.5 rounded">
+                        <span>
+                            Saya pemilik sistem ini atau memiliki izin tertulis untuk mengujinya
+                            <span class="mt-1 block text-xs muted">Jika dicentang, host pada Base URL otomatis diaktifkan di daftar izin lokal. Anda bisa mencabutnya kapan saja di Pengaturan.</span>
+                        </span>
+                    </label>
+                </div>
+            @endif
             <div class="field">
                 <label for="scope-include">Domain tambahan dalam scope</label>
                 <textarea id="scope-include" rows="3" class="mono" wire:model="targetForm.include" placeholder="api.contoh.co.id&#10;*.staging.contoh.co.id"></textarea>
@@ -51,8 +53,13 @@
             <p class="mt-2 leading-6">Tool dan agent AI menolak request ke host di luar scope, termasuk lewat redirect.</p>
         </div>
         <div class="panel p-5 text-xs leading-6 muted">
-            <h3 class="mb-2 font-semibold text-slate-200">Izin host lokal</h3>
-            Centang konfirmasi kepemilikan untuk langsung mengaktifkan host target tanpa keluar dari halaman ini. Anda tetap bisa mencabut izin host kapan saja lewat halaman Pengaturan. Setelah ada riwayat scan, Base URL dan scope dikunci agar laporan lama tetap akurat.
+            <h3 class="mb-2 font-semibold text-slate-200">Izin host</h3>
+            @if((bool) config('nativephp-internal.running', false))
+                Centang konfirmasi kepemilikan untuk mengaktifkan host lokal. Izin dapat dicabut melalui Pengaturan.
+            @else
+                Host harus diaktifkan Admin sebelum target bisa disimpan.
+            @endif
+            Setelah ada riwayat scan, Base URL dan scope dikunci agar laporan lama tetap akurat.
         </div>
     </aside>
 </form>
