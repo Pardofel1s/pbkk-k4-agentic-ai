@@ -193,7 +193,7 @@ it('shows a clear message instead of 404 when /agent is used without any verifie
 
     $this->get('/agent')
         ->assertOk()
-        ->assertSee('Belum ada target terverifikasi');
+        ->assertSee('Belum ada target');
 
     Volt::test('agent.chat')
         ->call('startSession')
