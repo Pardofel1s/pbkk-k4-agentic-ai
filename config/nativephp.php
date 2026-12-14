@@ -66,6 +66,7 @@ return [
         'GITHUB_*',
         'DO_SPACES_*',
         '*_SECRET',
+        'LLM_API_KEY',
         'BIFROST_*',
         'NATIVEPHP_UPDATER_PATH',
         'NATIVEPHP_APPLE_ID',

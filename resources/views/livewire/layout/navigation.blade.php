@@ -79,8 +79,6 @@ new class extends Component
             ['route' => 'certificates.index', 'icon' => 'award', 'label' => 'Sertifikat', 'visible' => true, 'active' => request()->routeIs('certificates.*')],
             ['route' => 'scan-profiles.index', 'icon' => 'settings', 'label' => 'Profil scan', 'visible' => true, 'active' => request()->routeIs('scan-profiles.*')],
             ['route' => 'tools.index', 'icon' => 'tool', 'label' => 'Katalog tool', 'visible' => true, 'active' => request()->routeIs('tools.*')],
-            ['route' => 'vulnerability-types.index', 'icon' => 'code', 'label' => 'Jenis kerentanan', 'visible' => true, 'active' => request()->routeIs('vulnerability-types.*')],
-            ['route' => 'users.index', 'icon' => 'users', 'label' => 'Pengguna & akses', 'visible' => true, 'active' => request()->routeIs('users.*')],
         ], fn (array $item): bool => $item['visible']));
 
         $chatHistory = $user->can('chat.use')
@@ -191,7 +189,7 @@ new class extends Component
                                 class="ai-rail-item {{ $activeSessionId === $item->id ? 'is-active' : '' }}"
                             >
                                 <p class="truncate text-[12.5px] {{ $activeSessionId === $item->id ? 'font-medium text-white' : 'text-neutral-300' }}">{{ $item->judul ?? 'Sesi #'.$item->id }}</p>
-                                <p class="mt-0.5 truncate text-[10px] text-neutral-500 mono">{{ $item->target?->nama ?? ($item->model_llm ?? config('llm.model')) }}</p>
+                                <p class="mt-0.5 truncate text-[10px] text-neutral-500 mono">{{ $item->target?->nama ?? ($item->model_llm ?? app(\App\Services\Llm\LlmConfig::class)->model()) }}</p>
                             </button>
                         @else
                             <a
@@ -219,7 +217,7 @@ new class extends Component
                 <span class="avatar !h-7 !w-7 !text-[11px]">{{ mb_strtoupper(mb_substr($user->name, 0, 2)) }}</span>
                 <div class="min-w-0">
                     <p class="truncate text-xs font-medium text-neutral-100" x-data="{{ json_encode(['name' => $user->name]) }}" x-text="name" @profile-updated.window="name = $event.detail.name"></p>
-                    <p class="truncate text-[10px] capitalize text-neutral-500">{{ $user->getRoleNames()->implode(', ') }}</p>
+                    <p class="truncate text-[10px] text-neutral-500">{{ $user->email }}</p>
                 </div>
             </a>
             <div class="flex shrink-0 items-center gap-0.5">

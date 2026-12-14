@@ -63,10 +63,10 @@
         <section class="panel mb-6 p-5">
             <div>
                 <p class="text-sm font-semibold">{{ match($item->status) {
-                    'queued' => 'Menunggu worker antrean mengambil scan ini',
+                    'queued' => 'Menunggu antrean pemindaian',
                     'running' => 'Tool sedang dijalankan ke target',
                     'cancelled' => 'Scan dibatalkan',
-                    'failed' => 'Scan gagal (host target tidak lagi di whitelist, hak akses berubah, atau terjadi galat)',
+                    'failed' => 'Scan gagal (izin host dicabut atau terjadi galat saat pengujian)',
                     default => 'Scan selesai, temuan siap ditinjau',
                 } }}</p>
                 <p class="mt-1 text-xs muted">{{ $item->progress }}% · {{ count($item->scanProfile->pengaturan['tools'] ?? []) }} tool pada profil ini{{ $item->started_at ? ' · mulai '.$item->started_at->translatedFormat('H:i:s') : '' }}{{ $item->finished_at ? ' · selesai '.$item->finished_at->translatedFormat('H:i:s') : '' }}</p>
@@ -118,13 +118,30 @@
                         <h2 class="text-sm font-semibold">Aktivitas tool</h2>
                         <a href="{{ route('executions.show', $item) }}" class="text-link" wire:navigate>Detail eksekusi →</a>
                     </div>
-                    <div class="divide-y divide-slate-700">
+                    <div class="divide-y divide-white/[0.06]">
                         @forelse($toolCalls as $call)
-                            <div class="flex items-center justify-between gap-4 px-6 py-4 text-sm">
-                                <span class="mono">{{ $call->tool->nama }}</span>
-                                <span class="text-xs muted">{{ $call->created_at->translatedFormat('H:i:s') }}</span>
-                                <x-jejaksa.badge :value="$call->status === 'success' ? 'completed' : ($call->status === 'failed' ? 'failed' : 'running')" :label="$call->status" />
-                            </div>
+                            <details class="group">
+                                <summary class="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-3.5 text-sm transition-colors hover:bg-white/[0.02]">
+                                    <span class="flex min-w-0 items-center gap-2.5">
+                                        <x-jejaksa.icon name="chevron" size="14" class="shrink-0 text-zinc-500 transition-transform duration-150 group-open:rotate-90" />
+                                        <span class="truncate mono font-medium text-zinc-100">{{ $call->tool->nama }}</span>
+                                    </span>
+                                    <span class="flex shrink-0 items-center gap-3">
+                                        <span class="text-xs muted">{{ $call->created_at->translatedFormat('H:i:s') }}</span>
+                                        <x-jejaksa.badge :value="$call->status === 'success' ? 'completed' : ($call->status === 'failed' ? 'failed' : 'running')" :label="$call->status" />
+                                    </span>
+                                </summary>
+                                <div class="grid gap-4 border-t border-white/[0.05] bg-black/25 px-5 py-4 lg:grid-cols-[1fr_2fr]">
+                                    <div>
+                                        <p class="mb-2 text-[10px] uppercase tracking-wider muted">Argumen</p>
+                                        <pre class="rounded-lg border border-white/[0.07] bg-black/40 p-3 text-teal-100">{{ json_encode($call->parameter, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre>
+                                    </div>
+                                    <div>
+                                        <p class="mb-2 text-[10px] uppercase tracking-wider muted">Output</p>
+                                        <pre class="rounded-lg border border-white/[0.07] bg-black/40 p-3">{{ $call->hasil['output'] ?? $call->error_msg ?? '—' }}</pre>
+                                    </div>
+                                </div>
+                            </details>
                         @empty
                             <p class="p-6 text-sm muted">Belum ada tool yang dijalankan.</p>
                         @endforelse

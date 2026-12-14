@@ -13,6 +13,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [\App\Http\Middleware\AutoLoginDesktopUser::class]);
+        $middleware->prependToPriorityList(
+            \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+            \App\Http\Middleware\AutoLoginDesktopUser::class,
+        );
         $middleware->alias(['client.area' => \App\Http\Middleware\RedirectAdminToPortal::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
