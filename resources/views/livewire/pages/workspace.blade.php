@@ -41,7 +41,7 @@ new #[Layout('layouts.app')] class extends Component {
     #[Url(as: 'q', except: '')] public string $search = '';
     #[Url(except: '')] public string $filter = '';
     public string $notice = '';
-    public array $targetForm = ['nama' => '', 'base_url' => '', 'lingkungan' => 'staging', 'include' => '', 'exclude' => ''];
+    public array $targetForm = ['nama' => '', 'base_url' => '', 'lingkungan' => 'staging', 'include' => '', 'exclude' => '', 'confirm_ownership' => false];
     public array $accountForm = ['label_role' => 'nasabah', 'username' => '', 'password' => ''];
     public array $profileForm = ['nama' => '', 'tipe' => 'quick', 'deskripsi' => '', 'tools' => []];
     public array $llmForm = [
@@ -94,6 +94,7 @@ new #[Layout('layouts.app')] class extends Component {
                 'lingkungan' => $item->lingkungan,
                 'include' => $item->targetScopeRules->where('tipe', 'include')->pluck('pola_domain')->implode("\n"),
                 'exclude' => $item->targetScopeRules->where('tipe', 'exclude')->pluck('pola_domain')->implode("\n"),
+                'confirm_ownership' => false,
             ];
         }
 
@@ -163,9 +164,14 @@ new #[Layout('layouts.app')] class extends Component {
                     ->orderBy('nama')->get(),
                 'toolNames' => array_keys(app(ToolRegistry::class)->all()),
             ],
-            'tools' => ['tools' => $this->toolRows()],
+            'tools' => [
+                'tools' => $this->toolRows(),
+                'canManageTools' => $this->canConfigureLlm(),
+            ],
             'settings' => [
                 'activeAllowedHosts' => AllowedHost::query()->where('is_active', true)->orderBy('host')->pluck('host'),
+                'allowedHosts' => AllowedHost::query()->orderBy('host')->get(),
+                'tools' => $this->toolRows(),
                 'llmConfig' => app(LlmConfig::class),
                 'canManageLlm' => $this->canConfigureLlm(),
             ],
@@ -292,6 +298,7 @@ new #[Layout('layouts.app')] class extends Component {
             'targetForm.lingkungan' => ['required', Rule::in(['staging', 'uat'])],
             'targetForm.include' => ['nullable', 'string', 'max:2000'],
             'targetForm.exclude' => ['nullable', 'string', 'max:2000'],
+            'targetForm.confirm_ownership' => ['sometimes', 'boolean'],
         ])['targetForm'];
 
         $rules = [];
@@ -307,15 +314,11 @@ new #[Layout('layouts.app')] class extends Component {
         }
 
         $fields = ['nama' => $data['nama'], 'base_url' => rtrim($data['base_url'], '/'), 'lingkungan' => $data['lingkungan']];
+        $confirmOwnership = (bool) ($data['confirm_ownership'] ?? false);
 
         if ($this->record) {
             $target = $this->item();
             Gate::authorize('update', $target);
-
-            // Opening the lock must not let a target move to a host that is not on the allowlist.
-            if ($fields['base_url'] !== $target->base_url && ($reason = app(TargetHostCheck::class)->rejectionReason($fields['base_url'])) !== null) {
-                throw ValidationException::withMessages(['base_url' => $reason]);
-            }
 
             // Old scans and reports must keep describing the address and scope they tested.
             // Rules are compared after parsing, so textarea \r\n vs stored \n is not a change.
@@ -325,9 +328,22 @@ new #[Layout('layouts.app')] class extends Component {
                 throw ValidationException::withMessages(['base_url' => 'Alamat dan scope tidak bisa diubah karena target ini sudah punya riwayat scan. Nama dan lingkungan tetap bisa diubah.']);
             }
 
+            if ($fields['base_url'] !== $target->base_url && $confirmOwnership) {
+                $host = AllowedHost::normalize((string) parse_url($fields['base_url'], PHP_URL_HOST));
+
+                if (AllowedHost::isValidHost($host)) {
+                    AllowedHost::query()->updateOrCreate(['host' => $host], ['is_active' => true]);
+                }
+            }
+
+            // Opening the lock must not let a target move to a host that is not on the allowlist.
+            if ($fields['base_url'] !== $target->base_url && ($reason = app(TargetHostCheck::class)->rejectionReason($fields['base_url'])) !== null) {
+                throw ValidationException::withMessages(['base_url' => $reason]);
+            }
+
             $target->update($fields);
         } else {
-            $target = $create->handle(auth()->user(), $fields);
+            $target = $create->handle(auth()->user(), [...$fields, 'confirm_ownership' => $confirmOwnership]);
         }
 
         $target->targetScopeRules()->delete();
@@ -562,6 +578,35 @@ new #[Layout('layouts.app')] class extends Component {
         $validated = $this->validate(LlmConfig::validationRules('llmForm.'))['llmForm'];
 
         $this->llmTestResult = $llmConfig->testConnection($validated);
+    }
+
+    public function toggleTool(int $toolId): void
+    {
+        abort_unless($this->canConfigureLlm(), 403);
+
+        $tool = Tool::query()
+            ->whereIn('nama', array_keys(app(ToolRegistry::class)->all()))
+            ->findOrFail($toolId);
+
+        $tool->status = ! $tool->status;
+        $tool->save();
+
+        $this->notice = $tool->status
+            ? "Tool {$tool->nama} diaktifkan."
+            : "Tool {$tool->nama} dinonaktifkan.";
+    }
+
+    public function toggleAllowedHost(int $hostId): void
+    {
+        abort_unless($this->canConfigureLlm(), 403);
+
+        $host = AllowedHost::query()->findOrFail($hostId);
+        $host->is_active = ! $host->is_active;
+        $host->save();
+
+        $this->notice = $host->is_active
+            ? "Host {$host->host} diaktifkan kembali."
+            : "Izin host {$host->host} dicabut.";
     }
 }; ?>
 

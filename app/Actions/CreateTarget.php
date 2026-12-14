@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\AllowedHost;
 use App\Models\Target;
 use App\Models\User;
 use App\Services\Scan\TargetHostCheck;
@@ -18,7 +19,9 @@ class CreateTarget
 
     /**
      * Register a target. There is no manual verification: the host of base_url must be
-     * active in the allowlist, and the target starts verified.
+     * active in the allowlist, and the target starts verified. When the caller explicitly
+     * confirms ownership/written authorization, the target host is automatically enabled
+     * in the local allowlist while TargetScope keeps enforcing scope on every request.
      *
      * @param  array<string, mixed>  $input
      */
@@ -31,7 +34,19 @@ class CreateTarget
             'base_url' => ['required', 'url:http,https', 'max:255'],
             // Staging/UAT only: testing must never disturb production users (docs/rancangan.md).
             'lingkungan' => ['required', Rule::in(['staging', 'uat'])],
+            'confirm_ownership' => ['sometimes', 'boolean'],
         ])->validate();
+
+        if ((bool) ($data['confirm_ownership'] ?? false)) {
+            $host = AllowedHost::normalize((string) parse_url($data['base_url'], PHP_URL_HOST));
+
+            if (AllowedHost::isValidHost($host)) {
+                AllowedHost::query()->updateOrCreate(
+                    ['host' => $host],
+                    ['is_active' => true],
+                );
+            }
+        }
 
         $reason = $this->hostCheck->rejectionReason($data['base_url']);
 
@@ -39,7 +54,11 @@ class CreateTarget
             throw ValidationException::withMessages(['base_url' => $reason]);
         }
 
-        $target = new Target($data);
+        $target = new Target([
+            'nama' => $data['nama'],
+            'base_url' => $data['base_url'],
+            'lingkungan' => $data['lingkungan'],
+        ]);
         $target->user()->associate($by);
         $target->status_verifikasi = Target::VERIFIED;
         $target->save();

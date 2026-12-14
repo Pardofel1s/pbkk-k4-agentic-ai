@@ -4,14 +4,15 @@ use App\Models\AllowedHost;
 use App\Models\User;
 use Database\Seeders\RolesAndAdminSeeder;
 
-it('shows clients only the active hosts on settings and no whitelist controls on tools', function () {
+it('shows local host controls on settings and keeps whitelist management off the tools page', function () {
     $client = User::factory()->create()->assignRole('client');
     $active = AllowedHost::factory()->create(['host' => 'app.example.test', 'is_active' => true]);
     $inactive = AllowedHost::factory()->create(['host' => 'off.example.test', 'is_active' => false]);
 
     $this->actingAs($client)->get('/settings')->assertOk()
         ->assertSee($active->host)
-        ->assertDontSee($inactive->host);
+        ->assertSee($inactive->host)
+        ->assertSee('Daftar izin host lokal');
     $this->get('/tools')->assertOk()->assertDontSee('Whitelist host');
 });
 

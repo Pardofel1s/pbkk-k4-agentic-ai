@@ -1,7 +1,7 @@
 <div class="page-head">
     <div>
-        <h1 class="page-title">Pengaturan</h1>
-        <p class="page-description">Akun Anda, konfigurasi AI, dan layanan yang dipakai Jejaksa.</p>
+        <h1 class="page-title">Pengaturan & Personalisasi</h1>
+        <p class="page-description">Akun Anda, konfigurasi AI, kontrol tool DAST, dan daftar izin host lokal Jejaksa.</p>
     </div>
 </div>
 @php
@@ -90,6 +90,55 @@
                         <button type="submit" class="btn-primary" wire:loading.attr="disabled">Simpan konfigurasi AI<x-jejaksa.icon name="check" size="16" /></button>
                     </div>
                 </form>
+            </section>
+
+            <section class="panel">
+                <div class="panel-heading flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="font-semibold">Kontrol Tool DAST</h2>
+                        <p class="mt-1 text-xs muted">Nyalakan atau matikan tool yang diizinkan berjalan di scan dan agent AI.</p>
+                    </div>
+                </div>
+                <div class="divide-y divide-slate-700 px-6">
+                    @foreach($tools as $tool)
+                        <div class="flex flex-wrap items-center justify-between gap-3 py-4">
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium mono">{{ $tool->nama }}</p>
+                                <p class="mt-1 text-xs muted">{{ $tool->deskripsi }}</p>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <x-jejaksa.badge :value="$tool->status ? 'active' : 'inactive'" />
+                                <button type="button" class="btn-secondary" wire:click="toggleTool({{ $tool->id }})" wire:loading.attr="disabled">
+                                    {{ $tool->status ? 'Nonaktifkan' : 'Aktifkan' }}
+                                </button>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-heading">
+                    <h2 class="font-semibold">Daftar izin host lokal</h2>
+                    <p class="mt-1 text-xs muted">Host baru otomatis masuk saat Anda mencentang konfirmasi kepemilikan di form Tambah Target. Cabut izin kapan saja di sini.</p>
+                </div>
+                <div class="divide-y divide-slate-700 px-6">
+                    @forelse($allowedHosts as $host)
+                        <div class="flex flex-wrap items-center justify-between gap-3 py-4">
+                            <div class="min-w-0">
+                                <p class="text-sm mono">{{ $host->host }}</p>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <x-jejaksa.badge :value="$host->is_active ? 'active' : 'inactive'" />
+                                <button type="button" class="btn-secondary" wire:click="toggleAllowedHost({{ $host->id }})" wire:loading.attr="disabled">
+                                    {{ $host->is_active ? 'Cabut izin' : 'Aktifkan' }}
+                                </button>
+                            </div>
+                        </div>
+                    @empty
+                        <p class="py-5 text-xs muted">Belum ada host terdaftar. Tambahkan target dengan konfirmasi kepemilikan untuk mengaktifkan host secara otomatis.</p>
+                    @endforelse
+                </div>
             </section>
         @endif
 

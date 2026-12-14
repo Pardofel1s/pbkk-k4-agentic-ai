@@ -24,11 +24,12 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         // The built app migrates automatically but never seeds; roles + admin are required (docs/rbac.md).
         Artisan::call('db:seed', ['--class' => RolesAndAdminSeeder::class, '--force' => true]);
 
-        // The desktop window has no address bar, so the admin portal needs its own menu entry.
+        // Desktop open-source menu: jump directly to workspace, AI assistant, or personalisation settings.
         Menu::create(
             Menu::make(
-                Menu::route('dashboard', 'Portal Client'),
-                Menu::route('filament.admin.auth.login', 'Masuk Admin'),
+                Menu::route('dashboard', 'Portal Utama'),
+                Menu::route('agent.chat', 'Asisten AI'),
+                Menu::route('settings', 'Pengaturan & Personalisasi'),
                 Menu::separator(),
                 Menu::quit(),
             )->label('Jejaksa'),
@@ -44,9 +45,9 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             ->showDockIcon()
             ->tooltip('Jejaksa')
             ->withContextMenu(Menu::make(
-                Menu::label('Buka Portal Client')->id('jejaksa-tray-client')->event(MenuItemClicked::class),
+                Menu::label('Buka Portal Utama')->id('jejaksa-tray-client')->event(MenuItemClicked::class),
                 Menu::label('Buka Asisten AI')->id('jejaksa-tray-agent')->event(MenuItemClicked::class),
-                Menu::label('Masuk Admin')->id('jejaksa-tray-admin')->event(MenuItemClicked::class),
+                Menu::label('Buka Pengaturan')->id('jejaksa-tray-settings')->event(MenuItemClicked::class),
                 Menu::separator(),
                 Menu::quit(),
             ));
@@ -57,7 +58,7 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         $route = match ($event->item['id'] ?? null) {
             'jejaksa-tray-client' => 'dashboard',
             'jejaksa-tray-agent' => 'agent.chat',
-            'jejaksa-tray-admin' => 'filament.admin.auth.login',
+            'jejaksa-tray-settings' => 'settings',
             default => null,
         };
 
