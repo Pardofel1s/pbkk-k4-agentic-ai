@@ -5,6 +5,7 @@ namespace App\Providers;
 use Database\Seeders\RolesAndAdminSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Native\Desktop\Facades\Menu;
+use Native\Desktop\Facades\MenuBar;
 use Native\Desktop\Facades\Window;
 use Native\Desktop\Contracts\ProvidesPhpIni;
 
@@ -39,6 +40,17 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             ->minWidth(1024)
             ->minHeight(768)
             ->route('dashboard');
+
+        MenuBar::create()
+            ->onlyShowContextMenu()
+            ->tooltip('Jejaksa')
+            ->withContextMenu(Menu::make(
+                Menu::route('dashboard', 'Buka Portal Client'),
+                Menu::route('agent.chat', 'Buka Asisten AI'),
+                Menu::route('filament.admin.auth.login', 'Masuk Admin'),
+                Menu::separator(),
+                Menu::quit(),
+            ));
     }
 
     /**
