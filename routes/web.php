@@ -1,10 +1,21 @@
 <?php
 
 use App\Http\Controllers\ChatSessionController;
+use App\Livewire\Actions\Logout;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
 Route::view('/', 'welcome')->name('home');
+
+Route::post('admin/switch', function (Request $request, Logout $logout): RedirectResponse {
+    abort_if($request->user()->can('users.manage'), 403);
+
+    $logout();
+
+    return redirect()->route('filament.admin.auth.login');
+})->middleware('auth')->name('admin.switch');
 
 Route::middleware(['auth', 'verified', 'client.area'])->group(function (): void {
     Volt::route('dashboard', 'pages.workspace')->defaults('area', 'dashboard')->name('dashboard');
