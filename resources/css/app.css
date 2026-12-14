@@ -75,6 +75,12 @@
  .empty h3 { @apply mt-4 text-lg font-medium; }
  .empty p { @apply mx-auto mb-5 mt-2 max-w-md text-sm; color:#7c7c82; }
  .info-box { padding:13px 16px; border:1px solid rgba(255,255,255,.10); background:rgba(255,255,255,.03); border-radius:10px; color:#e4e4e7; font-size:13px; }
+ .toggle-switch { position:relative; display:inline-flex; align-items:center; width:40px; height:22px; flex-shrink:0; border-radius:9999px; border:1px solid rgba(255,255,255,.14); background:#18181b; padding:2px; cursor:pointer; transition:background .16s ease,border-color .16s ease; }
+ .toggle-switch:hover { border-color:rgba(255,255,255,.26); }
+ .toggle-switch[aria-checked="true"] { background:#14b8a6; border-color:#2dd4bf; }
+ .toggle-switch-thumb { display:block; width:16px; height:16px; border-radius:9999px; background:#a1a1aa; transform:translateX(0); transition:transform .16s ease,background .16s ease; }
+ .toggle-switch[aria-checked="true"] .toggle-switch-thumb { background:#ffffff; transform:translateX(18px); }
+ .status-dot { width:7px; height:7px; border-radius:9999px; display:inline-block; flex-shrink:0; }
  .step { @apply flex items-center gap-3; color:#7c7c82; font-size:13px; }
  .step-number { @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-full; border:1px solid rgba(255,255,255,.14); font-size:12px; }
  .step.active { color:#ffffff; }
