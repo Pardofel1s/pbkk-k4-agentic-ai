@@ -13,20 +13,20 @@ Semua halaman workspace sudah memakai **data dan aksi nyata** (database + policy
 | Halaman | Yang berjalan |
 |---|---|
 | Landing, auth, profil | Breeze dengan tema Jejaksa; register publik membuat akun `client`. Animasi hero adalah ilustrasi alur. |
-| Ringkasan | Statistik target, scan aktif, temuan terbuka, laporan; admin melihat target yang menunggu verifikasi. |
-| Target | Client mendaftarkan target (status `pending`) beserta aturan scope domain *include/exclude* dan akun uji (password terenkripsi). Admin memverifikasi/menolak; target `verified` dikunci untuk client. |
+| Ringkasan | Statistik target, scan aktif, temuan terbuka, dan laporan milik pengguna (Portal Admin berada terpisah di `/admin`). |
+| Target | Client mendaftarkan target (langsung aktif bila host-nya berada di whitelist aktif Admin) beserta aturan scope domain *include/exclude* dan akun uji (password terenkripsi). Pemilik dapat mengubah atau menghapus target miliknya (alamat/scope dikunci setelah target memiliki riwayat scan). |
 | Pemindaian | Wizard 4 langkah → `StartScan` → job `RunScan` di queue menjalankan tool sesuai profil scan ke target sungguhan. Progres diperbarui otomatis, bisa dibatalkan, di-re-test, dan dilihat jejak tool-nya (argumen + output). |
-| Temuan | Dibuat otomatis dari output tool (CWE + kategori OWASP). Pemilik meninjau status `open`/`confirmed`/`false_positive`; status `fixed` hanya diberikan re-test yang tidak lagi menemukan celah. Diskusi lewat komentar. |
+| Temuan | Dibuat otomatis dari output tool (CWE + kategori OWASP). Pemilik meninjau status `open`/`confirmed`/`false_positive`; status `fixed` hanya diberikan re-test ketika tool pemeriksanya berhasil jalan dan tidak lagi menemukan celah. Diskusi lewat komentar. |
 | Laporan | Setiap versi disimpan sebagai snapshot HTML (bisa diunduh/dicetak ke PDF). Tombol **Analisis AI** meminta LLM merangkum prioritas perbaikan dan menyimpannya sebagai komentar laporan. |
-| Sertifikat | Admin menerbitkan "Sertifikat Lulus Uji Penetrasi" untuk re-test selesai tanpa temuan `open`/`confirmed`. |
-| Asisten AI (`/agent`) | Agent tool-calling live; `/chat` lama dialihkan ke sini. |
-| Profil scan, katalog tool, jenis kerentanan, pengguna, pengaturan | Client membuat profil pribadi; Admin mengelola tool dan daftar izin host; pengaturan menampilkan status layanan dari konfigurasi server (tanpa menampilkan key). |
+| Sertifikat | Terbit otomatis untuk Client saat re-test selesai tanpa temuan `open`/`confirmed` (setelah seluruh tool pemeriksa berhasil). |
+| Asisten AI (`/agent`) | Agent tool-calling live dengan usulan rencana yang menunggu persetujuan Client, slash commands (`/plan`, dll.), dan `deny_paths`; `/chat` lama dialihkan ke sini. |
+| Profil scan, katalog tool, jenis kerentanan, pengguna, pengaturan | Client membuat profil pribadi dan melihat katalog tool baca-saja; Admin mengelola katalog tool, whitelist host, pengguna, dan dashboard statistik di Portal Admin Filament 4 (`/admin`). Pengaturan menampilkan status layanan dari konfigurasi server (tanpa menampilkan key). |
 
 Menu menyesuaikan izin. Client bisa membuka katalog tool, profil, dan hasil pengujian miliknya. Akses lintas akun menghasilkan 403/404.
 
 Titik implementasi: `resources/views/livewire/pages/workspace.blade.php` (komponen Volt), `resources/views/jejaksa/`, `app/Actions/` (`StartScan`, `GenerateReport`, `AnalyzeReport`, `CreateTarget`, `VerifyTarget`, `IssueCertificate`), `app/Jobs/RunScan.php`, `app/Services/Scan/FindingRules.php`. Test: `tests/Feature/JejaksaWorkspaceTest.php`, `tests/Feature/Scans/ScanEngineTest.php`.
 
-Tipografi Plus Jakarta Sans variable disertakan lokal melalui Vite; lisensi ada di `public/fonts/plus-jakarta-sans/OFL.txt`. Window NativePHP dikonfigurasi menjadi **Jejaksa**, 1440×900 (minimum 1024×768). Pengujian binary Windows masih diperlukan.
+Tipografi Plus Jakarta Sans variable disertakan lokal melalui Vite; lisensi ada di `public/fonts/plus-jakarta-sans/OFL.txt`. Window NativePHP dikonfigurasi menjadi **Jejaksa**, 1440×900 (minimum 1024×768), dilengkapi System Tray (`MenuBar`) untuk membuka Portal Client, Asisten AI, dan login Admin, serta notifikasi native OS saat scan atau balasan asisten selesai. Pengujian binary Windows `.exe` di laptop kedua masih diperlukan.
 
 ### Mesin scan
 
@@ -239,7 +239,7 @@ php artisan test --compact tests/Feature/Api --stop-on-failure
 
 Cakupan meliputi pemilihan provider, fallback, autentikasi key provider, system prompt, streaming, penggunaan token, login/logout Sanctum, HTTP 401/422/502, format resource, serta penyimpanan log. `Http::fake()` digunakan untuk request LLM; hasil ini tidak membuktikan koneksi ke provider asli.
 
-Pengujian seluruh suite lokal terbaru berhasil: **252 passed, 1013 assertions** (termasuk workspace, mesin scan, agent, RBAC, API, dan tool). CI GitHub Actions menjalankan suite yang sama.
+Pengujian seluruh suite lokal terbaru berhasil: **342 passed, 1363 assertions** (termasuk workspace, portal Admin Filament 4, fitur desktop NativePHP, mesin scan, agent, RBAC, API, dan tool). CI GitHub Actions menjalankan suite yang sama.
 
 ```bash
 npm ci
@@ -280,15 +280,20 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
 | Testing | Pest + `Http::fake()` |
 | Code style | Pint, preset **PSR-12** |
 
-## Tim & area
+## Pembagian Tugas Anggota (Kelompok 4)
 
-| Peran | Orang | Area (lihat `.github/CODEOWNERS`) |
-|---|---|---|
-| FE — Livewire UI & packaging | [@shzirley](https://github.com/shzirley) | `resources/`, `app/Livewire/`, `config/nativephp.php`, `NativeAppServiceProvider` |
-| BE-1 — Data, Auth, RBAC, HTTP | [@Pardofel1s](https://github.com/Pardofel1s) | `database/`, `app/Models/`, `app/Http/`, `routes/` |
-| BE-2 — LLM, Tools, Queue | [@build-zaidana](https://github.com/build-zaidana) | `app/Services/`, `app/Tools/`, `app/Jobs/`, `config/llm.php` |
+Pembagian peran, kepemilikan area kode, dan kontribusi nyata tiap anggota Kelompok 4 (sinkron dengan `.github/CODEOWNERS` dan riwayat PR di `main`):
 
-`tests/`, `.github/`, dan README milik bersama. Tiap orang menulis test untuk area sendiri.
+| Nama | NRP | GitHub | Peran & Area Kode | Rincian Tanggung Jawab & Kontribusi |
+|---|---|---|---|---|
+| **Rhea Debora Sianturi** | 5025241089 | — | Studi Kasus & Rancangan DAST | Menyusun studi kasus pengujian keamanan aplikasi web (DAST) yang menjadi dasar rancangan fitur, alur kerja, dan skenario uji Jejaksa (`docs/rancangan.md`). |
+| **Adrian Afzal Zaidana** | 5025241151 | [@build-zaidana](https://github.com/build-zaidana) | **BE-2** — LLM, Tool & Antrean (`app/Services/`, `app/Tools/`, `app/Jobs/`, `config/llm.php`) | `LlmClient` (Ollama + fallback Senopati), `AgentLoop`, `ToolExecutor`, `TargetScope`, implementasi tool DAST, sesi AI terpadu, slash commands, persetujuan rencana via `StartScan`, dan filter stream (PR #24). |
+| **Kamal Zaky Adinata** | 5025241153 | [@Pardofel1s](https://github.com/Pardofel1s) | **BE-1** — Data, Auth, RBAC & HTTP (`database/`, `app/Models/`, `app/Http/`, `routes/`, `config/permission.php`) | Migrasi & ERD, Spatie RBAC & penyederhanaan peran (PR #26), whitelist host (`allowed_hosts`, PR #25), API Sanctum, mesin scan (`RunScan` & `FindingRules`), tool OWASP WSTG (PR #20), konfirmasi pindah login Admin, serta fitur desktop P15 (System Tray & notifikasi native OS). |
+| **Shifa Alya Dewi** | 5025241176 | [@shfawr](https://github.com/shfawr) | **Portal Admin & Dokumentasi LLM** | Membangun Portal Admin **Filament 4** (`/admin`) mencakup dashboard statistik (4 stat widget + 3 chart), katalog tool, whitelist host, dan manajemen pengguna (PR #38), serta dokumentasi fallback LLM & streaming. |
+| **Fathiya Nayla Husna Wibowo** | 5025241204 | [@artificialangel](https://github.com/artificialangel) | **Alur Client & API Chat** | Integrasi Secure LLM Chat API Hub & streaming SSE (PR #13), penghapusan verifikasi manual target dengan pagar whitelist host, perbaikan re-test, penerbitan sertifikat otomatis saat re-test bersih, serta penyesuaian izin RBAC Admin & privasi chat Client (PR #40). |
+| **Angela Vania Sugiyono** | 5025241226 | [@shzirley](https://github.com/shzirley) | **FE** — Antarmuka Livewire, Packaging & Laporan (`resources/`, `app/Livewire/`, `config/nativephp.php`, `app/Providers/NativeAppServiceProvider.php`) | Halaman landing & workspace Jejaksa, UI `/agent`, packaging desktop NativePHP, laporan FP (`docs/laporan/`, PR #33), pemisahan login Admin–Client (PR #39), pembersihan kontrol Admin lama & teks verifikasi (PR #41, #43), serta perbaikan integrasi pasca-merge (#27–#32: PR #34–#37). |
+
+`tests/`, `.github/`, dan `README.md` menjadi tanggung jawab bersama. Setiap anggota menulis tes otomatis untuk area masing-masing dan seluruh kontribusi masuk ke `main` melalui Pull Request.
 
 ## Setup (Windows)
 
@@ -323,7 +328,7 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
 
 **Scan dan agent berjalan di queue.** Kalau tidak memakai `composer run dev`, jalankan dua terminal: `php artisan serve` dan `php artisan queue:work`. Tanpa worker, scan tertahan di status *Antrean* dan agent tidak pernah menjawab.
 
-Alur demo singkat: login client → **Pemindaian baru** → pilih `Jejaksa Local` + profil *Web Lengkap* → lihat temuan → **Buat laporan** → **Analisis AI**; lalu buka `/agent` dan minta "Periksa header keamanan HTTP dan flag cookie pada target ini". Target baru milik client harus diverifikasi Admin dulu, dan host-nya harus aktif di whitelist (Katalog tool).
+Alur demo singkat: login client → **Pemindaian baru** → pilih `Jejaksa Local` + profil *Web Lengkap* → lihat temuan → **Buat laporan** → **Analisis AI**; lalu buka `/agent` dan minta "Periksa header keamanan HTTP dan flag cookie pada target ini". Target baru milik client langsung aktif selama host-nya terdaftar aktif di whitelist (`/admin/allowed-hosts`).
 
 Jika muncul `Vite manifest not found`, jalankan `npm ci` lalu `npm run build` dari folder yang berisi `artisan` dan `package.json`. Kode FE berada di `resources/`; hasil build dibuat di `public/build/`.
 
@@ -466,17 +471,22 @@ Bersama: pengujian end-to-end aplikasi & pembaruan dokumentasi pada `README.md`.
 | #18 | 22 Nov 2026 | Workspace memakai data dan aksi nyata; mesin scan (`RunScan` + `FindingRules`), laporan per versi, Analisis AI, sertifikat, pengguna, katalog tool; `/chat` → `/agent`; semua label demo dihapus. |
 | #19 | 23 Nov 2026 | README diperbarui: status aplikasi, mesin scan, guardrail OOT/OOB, perbandingan model. |
 | #20 | 24 Nov 2026 | 4 tool baru berbasis OWASP WSTG: `check_sensitive_files`, `check_cors`, `check_info_disclosure`, `check_tls`; profil **Konfigurasi Server**; referensi metode pengujian. |
+| #25–#26 | 13 Des 2026 | Whitelist host di tabel `allowed_hosts`, penghapusan role Analyst (migrasi aman ke Client), dan kepemilikan profil scan per Client. |
+| #38–#40 | 14 Des 2026 | Portal Admin Filament 4 (`/admin` dengan 4 stat + 3 chart), pemisahan login Admin–Client, penghapusan verifikasi manual target, re-test akurat, sertifikat otomatis, dan privasi chat Client. |
+| #24, #34–#37 | 14 Des 2026 | Sesi AI terpadu dengan persetujuan rencana via `StartScan`, slash commands, `deny_paths`, serta perbaikan integrasi #27–#32. |
+| #41, #43 | 14 Des 2026 | Penghapusan sisa kontrol Admin lama di workspace Client dan pembersihan teks alur verifikasi target lama. |
 
 ## Menuju UAS (Week 16)
 
 | Target | Pemilik | Status |
 |---|---|---|
-| Chat Livewire berfungsi, loading state / polling | FE | ✅ `/agent` dengan polling |
-| `php artisan native:build win` → `.exe` jalan di laptop lain | FE | ⏳ belum diuji |
-| RBAC Spatie sesuai [`docs/rbac.md`](docs/rbac.md) (seeder, Policy, action class), tabel `comments`, CRUD lengkap, API Sanctum (login token + `POST /api/chat-ai`, lihat [`docs/api-chat-ai.md`](docs/api-chat-ai.md)) | BE-1 | ✅ |
-| Halaman per role sesuai [`docs/rbac.md`](docs/rbac.md): target, verifikasi, kelola user, detail scan/finding/report + komentar | FE | ✅ |
-| Agent loop otonom, tools sesuai tema, mitigasi command injection, eksekusi via Queue | BE-2 | ✅ agent + scan di queue |
-| Minimal 5 skenario test lulus | Semua | ✅ 225 test |
+| Chat Livewire berfungsi, loading state / polling | FE (`@shzirley`) | ✅ `/agent` dengan polling & persetujuan rencana |
+| Portal Admin Filament 4 (min. 3 statistik + katalog tool & whitelist) | Admin (`@shfawr`) | ✅ `/admin` dengan 4 stat + 3 chart |
+| Fitur desktop NativePHP (System Tray + Notifikasi OS) | BE-1 / FE | ✅ lulus tes otomatis; tinggal uji langsung di `.exe` |
+| `php artisan native:build win` → `.exe` jalan di laptop kedua | FE / Semua | ⏳ installer final & uji laptop kedua belum selesai |
+| RBAC Spatie sesuai [`docs/rbac.md`](docs/rbac.md), CRUD lengkap, API Sanctum ([`docs/api-chat-ai.md`](docs/api-chat-ai.md)) | BE-1 (`@Pardofel1s`), Client (`@artificialangel`) | ✅ |
+| Agent loop otonom, 9 tool DAST, mitigasi command injection, eksekusi via Queue | BE-2 (`@build-zaidana`) | ✅ agent + scan di queue |
+| Minimal 5 skenario test lulus | Semua | ✅ 342 tes Pest lulus (1.363 assertion, CI GitHub Actions hijau) |
 
 Rubrik UAS: demo **wajib** dari binary NativePHP (bukan browser), prompt → function calling → hasil tool. Siapkan cadangan Ollama `qwen3:14b` + video demo.
 
@@ -486,7 +496,7 @@ Rubrik UAS: demo **wajib** dari binary NativePHP (bukan browser), prompt → fun
 
 ## RBAC
 
-Role `admin` (seeder) dan `client` (daftar publik). Client mendaftarkan target, lalu Admin memverifikasi. Client mengakses hasil miliknya. Kode mengecek **permission**, kepemilikan dicek **Policy**. Detail lengkap, matriks permission, dan pembagian tugas: [`docs/rbac.md`](docs/rbac.md).
+Role `admin` (seeder, login di `/admin/login`) dan `client` (daftar publik di `/login`). Client mendaftarkan target dan langsung bisa memindai selama host target terdaftar aktif di whitelist (`allowed_hosts`) yang dikelola Admin di Portal Admin (`/admin`). Client hanya mengakses data miliknya; Admin hanya melihat statistik agregat tanpa isi chat Client. Kode mengecek **permission**, kepemilikan dicek **Policy**. Detail lengkap dan matriks permission: [`docs/rbac.md`](docs/rbac.md).
 
 ## AI coding assistant
 

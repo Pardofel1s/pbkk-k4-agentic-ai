@@ -4,7 +4,9 @@ namespace App\Providers;
 
 use App\Tools\ToolRegistry;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Native\Desktop\Events\Menu\MenuItemClicked;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -25,5 +27,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Fail loudly on N+1 outside production instead of silently lazy loading.
         Model::preventLazyLoading(! $this->app->isProduction());
+
+        Event::listen(MenuItemClicked::class, [NativeAppServiceProvider::class, 'handleTrayClick']);
     }
 }

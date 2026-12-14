@@ -7,6 +7,7 @@ use App\Models\Finding;
 use App\Models\Scan;
 use App\Models\User;
 use App\Services\Agent\ToolExecutor;
+use App\Services\DesktopNotifier;
 use App\Services\Llm\ToolCall;
 use App\Services\Scan\FindingRules;
 use App\Services\Scan\TargetHostCheck;
@@ -59,6 +60,7 @@ class RunScan implements ShouldQueue
             || ! $scan->scanProfile->isVisibleTo($user)
             || app(TargetHostCheck::class)->rejectionReason($scan->target->base_url) !== null) {
             $scan->update(['status' => Scan::FAILED, 'finished_at' => now()]);
+            $this->notifyResult(false);
 
             return;
         }
@@ -106,6 +108,21 @@ class RunScan implements ShouldQueue
             report($e);
             $scan->update(['status' => Scan::FAILED, 'finished_at' => now()]);
         }
+
+        $this->notifyResult($scan->status === Scan::COMPLETED);
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        $this->notifyResult(false);
+    }
+
+    private function notifyResult(bool $completed): void
+    {
+        app(DesktopNotifier::class)->notify(
+            'Jejaksa',
+            $completed ? 'Pemindaian selesai.' : 'Pemindaian gagal diselesaikan.',
+        );
     }
 
     /**

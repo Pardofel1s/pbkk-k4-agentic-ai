@@ -14,6 +14,38 @@ beforeEach(function () {
 });
 
 describe('logins', function () {
+    it('lets a signed-in client confirm the switch to the admin login', function () {
+        $client = User::factory()->create()->assignRole('client');
+        $this->actingAs($client)->withSession(['switch-test' => true]);
+
+        // The desktop menu opens this same login route.
+        $this->get(route('filament.admin.auth.login'))
+            ->assertOk()
+            ->assertSee('Keluar dan lanjut ke login Admin')
+            ->assertSee(route('admin.switch'))
+            ->assertSee('name="_token"', false);
+        $this->assertAuthenticatedAs($client);
+
+        $this->get(route('admin.switch'))->assertMethodNotAllowed();
+        $this->assertAuthenticatedAs($client);
+
+        $this->post(route('admin.switch'))
+            ->assertRedirectToRoute('filament.admin.auth.login')
+            ->assertSessionMissing('switch-test');
+        $this->assertGuest();
+
+        $this->get(route('filament.admin.auth.login'))
+            ->assertOk()
+            ->assertDontSee('Keluar dan lanjut ke login Admin');
+    });
+
+    it('keeps an authenticated admin in the admin portal when opening admin login', function () {
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->actingAs($admin)->get(route('filament.admin.auth.login'))->assertRedirect('/admin');
+        $this->post(route('admin.switch'))->assertForbidden();
+        $this->assertAuthenticatedAs($admin);
+    });
+
     it('refuses an admin on the client login and points to /admin/login', function () {
         $admin = User::factory()->create()->assignRole('admin');
 
