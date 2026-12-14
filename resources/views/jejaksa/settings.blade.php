@@ -164,6 +164,8 @@
                 @endforelse
             </div>
         </section>
+    @else
+        <p class="muted text-sm">Pengaturan AI, tool, dan izin host dikelola melalui Portal Admin.</p>
     @endif
 
     <section class="panel flex flex-wrap items-center justify-between gap-4 px-5 py-4">

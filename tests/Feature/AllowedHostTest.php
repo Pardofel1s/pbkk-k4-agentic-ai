@@ -4,7 +4,9 @@ use App\Models\AllowedHost;
 use App\Models\User;
 use Database\Seeders\RolesAndAdminSeeder;
 
-it('shows local host controls on settings and keeps whitelist management off the tools page', function () {
+it('shows local host controls in desktop settings and keeps whitelist management off the tools page', function () {
+    config()->set('nativephp-internal.running', true);
+
     $client = User::factory()->create()->assignRole('client');
     $active = AllowedHost::factory()->create(['host' => 'app.example.test', 'is_active' => true]);
     $inactive = AllowedHost::factory()->create(['host' => 'off.example.test', 'is_active' => false]);

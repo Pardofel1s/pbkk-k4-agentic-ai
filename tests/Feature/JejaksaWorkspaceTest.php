@@ -287,7 +287,9 @@ test('admins issue certificates only for clean re-tests', function () {
     Volt::test('pages.workspace', ['area' => 'certificates'])->call('issueCertificate', $dirty->id)->assertForbidden();
 });
 
-test('clients can toggle tools on the catalog and create their own scan profiles', function () {
+test('desktop clients can see tool controls and create their own scan profiles', function () {
+    config()->set('nativephp-internal.running', true);
+
     $client = workspaceUser('client');
     $this->actingAs($client);
     Volt::test('pages.workspace', ['area' => 'tools'])->assertSee('check_security_headers')->assertSee('Ubah status check_security_headers');

@@ -1,13 +1,18 @@
 <?php
 
+use App\Actions\CreateTarget;
 use App\Models\AllowedHost;
 use App\Models\Scan;
 use App\Models\Target;
 use App\Models\Tool;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use Livewire\Volt\Volt;
 
 describe('direct target registration with ownership confirmation', function () {
+    beforeEach(fn () => config()->set('nativephp-internal.running', true));
+
     it('automatically activates the target host when ownership confirmation is checked', function () {
         $client = User::factory()->create()->assignRole('client');
         $this->actingAs($client);
@@ -96,6 +101,8 @@ describe('direct target registration with ownership confirmation', function () {
 });
 
 describe('in-app tool and host toggles for desktop personalisation', function () {
+    beforeEach(fn () => config()->set('nativephp-internal.running', true));
+
     it('lets a client with chat.use toggle registered tools from /settings and /tools', function () {
         $client = User::factory()->create()->assignRole('client');
         $this->actingAs($client);
@@ -150,6 +157,86 @@ describe('in-app tool and host toggles for desktop personalisation', function ()
 
         expect($tool->refresh()->status)->toBeTrue()
             ->and($host->refresh()->is_active)->toBeTrue();
+    });
+});
+
+describe('Client settings in web mode', function () {
+    beforeEach(function () {
+        config()->set('nativephp-internal.running', false);
+        $this->actingAs(User::factory()->create()->assignRole('client'));
+    });
+
+    it('shows a read-only tool catalog and denies settings mutations', function () {
+        Http::fake();
+        $tool = Tool::factory()->create(['nama' => 'check_security_headers', 'status' => true]);
+        $host = AllowedHost::factory()->create(['host' => 'protected.local.test', 'is_active' => true]);
+
+        $this->get('/settings')
+            ->assertOk()
+            ->assertDontSee('Simpan konfigurasi AI')
+            ->assertDontSee('wire:click="toggleAllowedHost', false);
+
+        $this->get('/tools')
+            ->assertOk()
+            ->assertSee($tool->nama)
+            ->assertDontSee('wire:click="toggleTool', false);
+
+        foreach ([
+            'saveLlmSettings' => [],
+            'testLlmConnection' => [],
+            'clearStoredLlmApiKey' => [],
+            'toggleTool' => [$tool->id],
+            'toggleAllowedHost' => [$host->id],
+        ] as $action => $args) {
+            Volt::test('pages.workspace', ['area' => 'settings'])
+                ->call($action, ...$args)
+                ->assertForbidden();
+        }
+
+        expect($tool->refresh()->status)->toBeTrue()
+            ->and($host->refresh()->is_active)->toBeTrue();
+        $this->assertDatabaseCount('llm_settings', 0);
+        Http::assertNothingSent();
+    });
+
+    it('ignores ownership confirmation when creating or editing targets on the web', function (?string $area) {
+        Http::fake();
+        $params = ['area' => $area ?? 'target-create'];
+        if ($area !== null) {
+            $target = Target::factory()->for(auth()->user())->create(['base_url' => 'https://localhost']);
+            $params['record'] = (string) $target->id;
+        }
+
+        Volt::test('pages.workspace', $params)
+            ->assertDontSeeHtml('id="target-confirm-ownership"')
+            ->set('targetForm', [
+                'nama' => 'Target di luar daftar izin',
+                'base_url' => 'https://google.com',
+                'lingkungan' => 'staging',
+                'include' => '',
+                'exclude' => '',
+                'confirm_ownership' => true,
+            ])
+            ->call('saveTarget')
+            ->assertHasErrors('base_url');
+
+        $this->assertDatabaseMissing('allowed_hosts', ['host' => 'google.com']);
+        $this->assertDatabaseMissing('targets', ['base_url' => 'https://google.com']);
+        Http::assertNothingSent();
+    })->with(['create' => null, 'edit' => 'targets']);
+
+    it('enforces the same whitelist when calling CreateTarget directly on the web', function () {
+        Http::fake();
+
+        expect(fn () => app(CreateTarget::class)->handle(auth()->user(), [
+            'nama' => 'Target di luar daftar izin',
+            'base_url' => 'https://google.com',
+            'lingkungan' => 'staging',
+            'confirm_ownership' => true,
+        ]))->toThrow(ValidationException::class);
+
+        $this->assertDatabaseMissing('allowed_hosts', ['host' => 'google.com']);
+        Http::assertNothingSent();
     });
 });
 

@@ -139,10 +139,14 @@ class LlmSettings extends Page
 
     public function save(LlmConfig $llmConfig): void
     {
-        abort_unless(static::canAccess(), 403);
+        try {
+            abort_unless(static::canAccess(), 403);
+            $state = $this->form->getState();
+            $llmConfig->save($state, 'data.api_key');
+        } finally {
+            $this->data['api_key'] = '';
+        }
 
-        $state = $this->form->getState();
-        $llmConfig->save($state);
         $this->form->fill($llmConfig->formDefaults());
 
         Notification::make()
@@ -154,10 +158,13 @@ class LlmSettings extends Page
 
     public function testConnection(LlmConfig $llmConfig): void
     {
-        abort_unless(static::canAccess(), 403);
-
-        $state = $this->form->getState();
-        $result = $llmConfig->testConnection($state);
+        try {
+            abort_unless(static::canAccess(), 403);
+            $state = $this->form->getState();
+            $result = $llmConfig->testConnection($state);
+        } finally {
+            $this->data['api_key'] = '';
+        }
 
         $notification = Notification::make()
             ->title($result['summary'])
@@ -179,7 +186,7 @@ class LlmSettings extends Page
 
         Notification::make()
             ->title('API key tersimpan dihapus')
-            ->body('Aplikasi akan memakai API key dari .env jika tersedia.')
+            ->body('Key bawaan .env dipakai jika tersedia dan alamat gateway cocok.')
             ->success()
             ->send();
     }
