@@ -16,6 +16,7 @@ use App\Models\Target;
 use App\Models\TargetScopeRule;
 use App\Models\Tool;
 use App\Models\VulnerabilityType;
+use App\Services\Llm\LlmConfig;
 use App\Services\Scan\TargetHostCheck;
 use App\Tools\ToolRegistry;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,6 +44,15 @@ new #[Layout('layouts.app')] class extends Component {
     public array $targetForm = ['nama' => '', 'base_url' => '', 'lingkungan' => 'staging', 'include' => '', 'exclude' => ''];
     public array $accountForm = ['label_role' => 'nasabah', 'username' => '', 'password' => ''];
     public array $profileForm = ['nama' => '', 'tipe' => 'quick', 'deskripsi' => '', 'tools' => []];
+    public array $llmForm = [
+        'base_url' => '',
+        'model' => '',
+        'api_key' => '',
+        'ollama_enabled' => true,
+        'ollama_base_url' => '',
+        'ollama_model' => '',
+    ];
+    public ?array $llmTestResult = null;
     public bool $showProfileForm = false;
     #[Locked] public int $step = 1;
     public ?int $targetId = null;
@@ -69,6 +79,10 @@ new #[Layout('layouts.app')] class extends Component {
                 ?? $this->scannableTargets()->value('id');
             $this->profileId = $this->visibleProfiles()->whereKey(request()->integer('profile'))->value('id')
                 ?? $this->visibleProfiles()->value('id');
+        }
+
+        if ($area === 'settings') {
+            $this->llmForm = app(LlmConfig::class)->formDefaults();
         }
 
         $item = $this->item();
@@ -150,7 +164,11 @@ new #[Layout('layouts.app')] class extends Component {
                 'toolNames' => array_keys(app(ToolRegistry::class)->all()),
             ],
             'tools' => ['tools' => $this->toolRows()],
-            'settings' => ['activeAllowedHosts' => AllowedHost::query()->where('is_active', true)->orderBy('host')->pluck('host')],
+            'settings' => [
+                'activeAllowedHosts' => AllowedHost::query()->where('is_active', true)->orderBy('host')->pluck('host'),
+                'llmConfig' => app(LlmConfig::class),
+                'canManageLlm' => $this->canConfigureLlm(),
+            ],
             'vulnerability-types' => ['types' => VulnerabilityType::query()
                 ->withCount(['findings' => fn (Builder $q) => $q->whereIn('scan_id', $this->visibleScans()->select('scans.id'))])
                 ->when($this->search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('nama', 'like', "%{$this->search}%")
@@ -508,6 +526,42 @@ new #[Layout('layouts.app')] class extends Component {
         Gate::authorize('view', $scan);
         $certificate = $issue->handle(auth()->user(), $scan);
         $this->notice = "Sertifikat {$certificate->nomor} diterbitkan.";
+    }
+
+    private function canConfigureLlm(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && ($user->can('chat.use') || $user->can('users.manage'));
+    }
+
+    public function saveLlmSettings(LlmConfig $llmConfig): void
+    {
+        abort_unless($this->canConfigureLlm(), 403);
+        $validated = $this->validate(LlmConfig::validationRules('llmForm.'))['llmForm'];
+
+        $llmConfig->save($validated);
+        $this->llmForm = $llmConfig->formDefaults();
+        $this->llmTestResult = null;
+        $this->notice = 'Konfigurasi AI disimpan. Berlaku langsung tanpa perlu restart atau edit .env.';
+    }
+
+    public function clearStoredLlmApiKey(LlmConfig $llmConfig): void
+    {
+        abort_unless($this->canConfigureLlm(), 403);
+
+        $llmConfig->clearApiKey();
+        $this->llmForm['api_key'] = '';
+        $this->llmTestResult = null;
+        $this->notice = 'API key tersimpan dihapus. Aplikasi akan memakai key dari .env jika tersedia.';
+    }
+
+    public function testLlmConnection(LlmConfig $llmConfig): void
+    {
+        abort_unless($this->canConfigureLlm(), 403);
+        $validated = $this->validate(LlmConfig::validationRules('llmForm.'))['llmForm'];
+
+        $this->llmTestResult = $llmConfig->testConnection($validated);
     }
 }; ?>
 

@@ -7,6 +7,7 @@ use App\Models\ChatSession;
 use App\Models\Scan;
 use App\Models\ToolCall as ToolCallRecord;
 use App\Services\Llm\LlmClient;
+use App\Services\Llm\LlmConfig;
 use App\Services\Llm\ToolCall as LlmToolCall;
 use App\Tools\ToolContext;
 use App\Tools\ToolRegistry;
@@ -391,7 +392,7 @@ class AgentLoop
     {
         $requestTimeout = (int) config('llm.timeout', 120);
 
-        if ((bool) config('llm.ollama.enabled', false)) {
+        if (app(LlmConfig::class)->ollamaEnabled()) {
             $requestTimeout += (int) config('llm.ollama.timeout', 60);
         }
 
