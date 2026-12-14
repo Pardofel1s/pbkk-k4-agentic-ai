@@ -1,7 +1,7 @@
 <div class="page-head">
     <div>
         <h1 class="page-title">Katalog tool</h1>
-        <p class="page-description">Tool DAST yang bisa dijalankan scan dan agent AI.</p>
+        <p class="page-description">Tool DAST yang bisa dijalankan scan dan agent AI. Nyalakan atau matikan sesuai kebutuhan perangkat Anda.</p>
     </div>
 </div>
 <div class="info-box mb-6">Tool nonaktif ditolak oleh scan dan agent AI. Semua tool hanya mengirim request ke host di dalam scope target.</div>
@@ -15,6 +15,13 @@
                 <div class="flex items-center justify-between"><dt class="muted">Status</dt><dd><x-jejaksa.badge :value="$tool->status ? 'active' : 'inactive'" /></dd></div>
                 <div class="flex items-center justify-between"><dt class="muted">Dijalankan</dt><dd>{{ $tool->tool_calls_count }} kali</dd></div>
             </dl>
+            @if($canManageTools)
+                <div class="mt-6 border-t border-slate-700 pt-4">
+                    <button type="button" class="btn-secondary w-full justify-center" wire:click="toggleTool({{ $tool->id }})" wire:loading.attr="disabled">
+                        {{ $tool->status ? 'Nonaktifkan tool' : 'Aktifkan tool' }}
+                    </button>
+                </div>
+            @endif
         </article>
     @endforeach
 </div>

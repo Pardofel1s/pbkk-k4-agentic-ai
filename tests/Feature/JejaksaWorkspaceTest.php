@@ -287,10 +287,10 @@ test('admins issue certificates only for clean re-tests', function () {
     Volt::test('pages.workspace', ['area' => 'certificates'])->call('issueCertificate', $dirty->id)->assertForbidden();
 });
 
-test('clients see the tool catalog read-only and create their own scan profiles', function () {
+test('clients can toggle tools on the catalog and create their own scan profiles', function () {
     $client = workspaceUser('client');
     $this->actingAs($client);
-    Volt::test('pages.workspace', ['area' => 'tools'])->assertSee('check_security_headers')->assertDontSee('Nonaktifkan');
+    Volt::test('pages.workspace', ['area' => 'tools'])->assertSee('check_security_headers')->assertSee('Nonaktifkan tool');
     Volt::test('pages.workspace', ['area' => 'scan-profiles'])
         ->set('profileForm', ['nama' => 'Cepat', 'tipe' => 'quick', 'deskripsi' => '', 'tools' => ['not_a_tool']])->call('saveProfile')->assertHasErrors('profileForm.tools.0')
         ->set('profileForm.tools', ['check_cookie_flags'])->call('saveProfile')->assertHasNoErrors();

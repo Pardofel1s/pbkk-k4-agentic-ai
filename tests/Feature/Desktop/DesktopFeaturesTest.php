@@ -31,7 +31,7 @@ it('boots the main window and sends a Windows-safe tray menu', function () {
     expect($tray['onlyShowContextMenu'])->toBeTrue()
         ->and($tray['showDockIcon'])->toBeTrue()
         ->and(array_slice(array_column($tray['contextMenu'], 'id'), 0, 3))
-        ->toBe(['jejaksa-tray-client', 'jejaksa-tray-agent', 'jejaksa-tray-admin'])
+        ->toBe(['jejaksa-tray-client', 'jejaksa-tray-agent', 'jejaksa-tray-settings'])
         ->and(array_column($tray['contextMenu'], 'event'))->toBe(array_fill(0, 3, MenuItemClicked::class));
 
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/window/open')
@@ -65,7 +65,7 @@ it('opens or focuses the main window at the selected tray route', function (stri
 })->with([
     'Client portal' => ['jejaksa-tray-client', 'dashboard'],
     'AI assistant' => ['jejaksa-tray-agent', 'agent.chat'],
-    'Admin login' => ['jejaksa-tray-admin', 'filament.admin.auth.login'],
+    'Settings' => ['jejaksa-tray-settings', 'settings'],
 ])->with(['existing window' => true, 'closed window' => false]);
 
 it('ignores clicks outside the tray navigation', function () {
