@@ -310,10 +310,11 @@ it('tells a real tool report from an answer that never checked the target', func
         ->and($rules->checked('https://x.test redirects to https://y.test, which is outside the scope of this target, so it was not requested.'))->toBeFalse();
 });
 
-it('saves each report version as an html snapshot of the findings', function () {
+it('saves each report version as an escaped HTML snapshot of the findings', function () {
     Storage::fake('local');
     $client = scanClient();
-    $scan = Scan::factory()->for(scanTarget($client))->create(['status' => Scan::COMPLETED]);
+    $target = Target::factory()->for($client)->create(['nama' => "O'Conner Inc"]);
+    $scan = Scan::factory()->for($target)->create(['status' => Scan::COMPLETED]);
     Finding::factory()->for($scan)->create(['url_terdampak' => 'http://localhost:8000/<script>']);
 
     $first = app(GenerateReport::class)->handle($client, $scan);
@@ -322,7 +323,8 @@ it('saves each report version as an html snapshot of the findings', function () 
     expect([$first->versi, $second->versi])->toBe([1, 2]);
     Storage::disk('local')->assertExists($second->file_path);
     expect(Storage::disk('local')->get($second->file_path))
-        ->toContain($scan->target->nama)
+        ->toContain(e($scan->target->nama))
+        ->not->toContain($scan->target->nama)
         ->toContain('&lt;script&gt;')
         ->not->toContain('http://localhost:8000/<script>');
 
