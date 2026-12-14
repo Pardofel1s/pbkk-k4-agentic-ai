@@ -171,7 +171,7 @@ LLM_TOOL_ALLOWED_HOSTS=localhost,127.0.0.1
 DEBUGBAR_ENABLED=false
 ```
 
-Admin mengelola izin host di **Katalog tool → Whitelist host**. Masukkan nama host atau alamat IP saja. Setiap subdomain didaftarkan sendiri. Nonaktifkan entri untuk mencabut izin. Daftar aktif tersedia di **Pengaturan**.
+Admin mengelola izin host di Portal Admin (`/admin`) → **Whitelist host**. Masukkan nama host atau alamat IP saja. Setiap subdomain didaftarkan sendiri. Nonaktifkan entri untuk mencabut izin. Daftar aktif tersedia di **Pengaturan**.
 
 Untuk instalasi web yang sudah ada, jalankan `php artisan migrate` lalu `php artisan db:seed --class=RolesAndAdminSeeder` agar daftar dari `LLM_TOOL_ALLOWED_HOSTS` diimpor. NativePHP menjalankan seeder tersebut saat dibuka. Seeder hanya menambahkan host yang belum terdaftar dan mempertahankan status setiap entri. Untuk merilis pembaruan desktop pada instalasi lama, naikkan `NATIVEPHP_APP_VERSION` agar migrasi SQLite dijalankan.
 
@@ -306,7 +306,7 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
 
    | Akun | Email | Password | Untuk |
    |---|---|---|---|
-   | Admin | `ADMIN_EMAIL` (default `admin@example.com`) | `ADMIN_PASSWORD` di `.env` | Portal Admin `/admin`: dashboard, katalog tool, whitelist host. Halaman Admin lama di workspace masih ada sampai dibersihkan |
+   | Admin | `ADMIN_EMAIL` (default `admin@example.com`) | `ADMIN_PASSWORD` di `.env` | Portal Admin `/admin`: dashboard, katalog tool, whitelist host. |
    | Client | `client@example.com` | `password` | Target, scan, agent AI, profil, review temuan, laporan, komentar (hanya data miliknya) |
 
 4. Untuk integrasi LLM, isi `LLM_API_KEY` di `.env` — **tanya langsung ke Kamal ([@Pardofel1s](https://github.com/Pardofel1s))** lewat chat pribadi. Jangan di-commit dan jangan ditempel di grup/issue/PR. Pengaturan Ollama lokal memakai variabel `OLLAMA_*`. Untuk Senopati langsung, atur `OLLAMA_ENABLED=false`. Tanpa key, workspace dan scan tetap jalan; yang butuh key hanya `/agent`, `/api/chat-ai`, dan Analisis AI.

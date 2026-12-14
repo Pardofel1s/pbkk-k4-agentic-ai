@@ -9,7 +9,6 @@ use App\Models\Report;
 use App\Models\Scan;
 use App\Models\ScanProfile;
 use App\Models\Target;
-use App\Models\Tool;
 use App\Models\User;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
@@ -288,16 +287,10 @@ test('admins issue certificates only for clean re-tests', function () {
     Volt::test('pages.workspace', ['area' => 'certificates'])->call('issueCertificate', $dirty->id)->assertForbidden();
 });
 
-test('only admins toggle tools and clients create their own scan profiles', function () {
-    $admin = User::query()->firstWhere('email', config('auth.admin.email'));
-    $this->actingAs($admin);
-    Volt::test('pages.workspace', ['area' => 'tools'])->assertSee('check_security_headers');
-    $tool = Tool::query()->firstWhere('nama', 'check_security_headers');
-    Volt::test('pages.workspace', ['area' => 'tools'])->call('toggleTool', $tool->id);
-    expect($tool->fresh()->status)->toBeFalse();
+test('clients see the tool catalog read-only and create their own scan profiles', function () {
     $client = workspaceUser('client');
     $this->actingAs($client);
-    Volt::test('pages.workspace', ['area' => 'tools'])->call('toggleTool', $tool->id)->assertForbidden();
+    Volt::test('pages.workspace', ['area' => 'tools'])->assertSee('check_security_headers')->assertDontSee('Nonaktifkan');
     Volt::test('pages.workspace', ['area' => 'scan-profiles'])
         ->set('profileForm', ['nama' => 'Cepat', 'tipe' => 'quick', 'deskripsi' => '', 'tools' => ['not_a_tool']])->call('saveProfile')->assertHasErrors('profileForm.tools.0')
         ->set('profileForm.tools', ['check_cookie_flags'])->call('saveProfile')->assertHasNoErrors();

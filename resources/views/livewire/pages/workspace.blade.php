@@ -40,7 +40,6 @@ new #[Layout('layouts.app')] class extends Component {
     #[Url(as: 'q', except: '')] public string $search = '';
     #[Url(except: '')] public string $filter = '';
     public string $notice = '';
-    public string $newAllowedHost = '';
     public array $targetForm = ['nama' => '', 'base_url' => '', 'lingkungan' => 'staging', 'include' => '', 'exclude' => ''];
     public array $accountForm = ['label_role' => 'nasabah', 'username' => '', 'password' => ''];
     public array $profileForm = ['nama' => '', 'tipe' => 'quick', 'deskripsi' => '', 'tools' => []];
@@ -150,10 +149,7 @@ new #[Layout('layouts.app')] class extends Component {
                     ->orderBy('nama')->get(),
                 'toolNames' => array_keys(app(ToolRegistry::class)->all()),
             ],
-            'tools' => [
-                'tools' => $this->toolRows(),
-                'allowedHosts' => auth()->user()->can('users.manage') ? AllowedHost::query()->orderBy('host')->get() : collect(),
-            ],
+            'tools' => ['tools' => $this->toolRows()],
             'settings' => ['activeAllowedHosts' => AllowedHost::query()->where('is_active', true)->orderBy('host')->pluck('host')],
             'vulnerability-types' => ['types' => VulnerabilityType::query()
                 ->withCount(['findings' => fn (Builder $q) => $q->whereIn('scan_id', $this->visibleScans()->select('scans.id'))])
@@ -512,44 +508,6 @@ new #[Layout('layouts.app')] class extends Component {
         Gate::authorize('view', $scan);
         $certificate = $issue->handle(auth()->user(), $scan);
         $this->notice = "Sertifikat {$certificate->nomor} diterbitkan.";
-    }
-
-    public function toggleTool(int $id): void
-    {
-        abort_unless(auth()->user()->can('users.manage'), 403);
-        $tool = Tool::query()->findOrFail($id);
-        $tool->update(['status' => ! $tool->status]);
-        $this->notice = "Tool {$tool->nama} ".($tool->status ? 'diaktifkan.' : 'dinonaktifkan; agent dan scan tidak akan menjalankannya.');
-    }
-
-    public function addAllowedHost(): void
-    {
-        Gate::authorize('users.manage');
-        $this->newAllowedHost = AllowedHost::normalize($this->newAllowedHost);
-
-        if (! AllowedHost::isValidHost($this->newAllowedHost)) {
-            throw ValidationException::withMessages([
-                'newAllowedHost' => 'Masukkan nama host atau alamat IP tanpa skema, path, port, atau wildcard.',
-            ]);
-        }
-
-        $allowedHost = AllowedHost::query()->firstOrCreate(['host' => $this->newAllowedHost], ['is_active' => true]);
-
-        if (! $allowedHost->wasRecentlyCreated) {
-            throw ValidationException::withMessages(['newAllowedHost' => 'Host ini sudah terdaftar.']);
-        }
-
-        $this->reset('newAllowedHost');
-        $this->resetValidation('newAllowedHost');
-        $this->notice = "Host {$allowedHost->host} ditambahkan.";
-    }
-
-    public function setAllowedHostStatus(int $id, bool $active): void
-    {
-        Gate::authorize('users.manage');
-        $allowedHost = AllowedHost::query()->findOrFail($id);
-        $allowedHost->update(['is_active' => $active]);
-        $this->notice = "Host {$allowedHost->host} ".($active ? 'diaktifkan.' : 'dinonaktifkan.');
     }
 }; ?>
 
