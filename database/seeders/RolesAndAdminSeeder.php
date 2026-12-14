@@ -98,6 +98,10 @@ class RolesAndAdminSeeder extends Seeder
 
         if ($admin === null) {
             if (blank($config['password'])) {
+                if ((bool) config('nativephp-internal.running', false)) {
+                    return;
+                }
+
                 throw new RuntimeException('ADMIN_PASSWORD is empty. Set it in .env before seeding or building the app.');
             }
 

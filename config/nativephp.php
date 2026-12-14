@@ -67,6 +67,8 @@ return [
         'DO_SPACES_*',
         '*_SECRET',
         'LLM_API_KEY',
+        'ADMIN_PASSWORD',
+        'DEMO_CLIENT_PASSWORD',
         'BIFROST_*',
         'NATIVEPHP_UPDATER_PATH',
         'NATIVEPHP_APPLE_ID',
@@ -88,6 +90,7 @@ return [
         'temp',
         'content',
         'node_modules',
+        'public/hot',
         '*/tests',
     ],
 
@@ -156,8 +159,8 @@ return [
     'queue_workers' => [
         'default' => [
             'queues' => ['default'],
-            'memory_limit' => 128,
-            'timeout' => 60,
+            'memory_limit' => 256,
+            'timeout' => 600,
             'sleep' => 3,
         ],
     ],
@@ -166,7 +169,7 @@ return [
      * Define your own scripts to run before and after the build process.
      */
     'prebuild' => [
-        // 'npm run build',
+        'npm run build',
     ],
 
     'postbuild' => [
