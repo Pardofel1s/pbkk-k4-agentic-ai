@@ -122,19 +122,54 @@ test('clients register verified targets with scope rules; html is escaped, bad p
     Volt::test('pages.workspace', ['area' => 'target-create'])->assertForbidden();
 });
 
-test('a registered target is locked for its client, and an admin cannot move it to a host outside the allowlist', function () {
+test('owners edit, add test accounts to and delete their verified targets; other clients cannot reach them', function () {
+    AllowedHost::factory()->create(['host' => 'app.test']);
+    AllowedHost::factory()->create(['host' => 'new.app.test']);
     $client = workspaceUser('client');
-    $target = Target::factory()->for($client)->create(['base_url' => 'http://localhost:8000']);
-    $moved = ['nama' => $target->nama, 'base_url' => 'https://unlisted.test', 'lingkungan' => 'staging', 'include' => '', 'exclude' => ''];
+    $target = Target::factory()->for($client)->create(['status_verifikasi' => Target::VERIFIED, 'base_url' => 'https://app.test']);
+    $page = fn () => Volt::test('pages.workspace', ['area' => 'targets', 'record' => (string) $target->id]);
+    $form = ['nama' => 'Portal Baru', 'base_url' => 'https://new.app.test', 'lingkungan' => 'uat', 'include' => '', 'exclude' => ''];
+    $account = ['label_role' => 'nasabah', 'username' => 'budi', 'password' => 'Rahasia#123'];
+
+    // Another client is refused before the page loads, so no edit, test account or delete can reach the target.
+    $this->actingAs(workspaceUser('client'));
+    $this->get("/targets/{$target->id}")->assertForbidden();
+    $page()->assertForbidden();
+    expect($target->fresh()->nama)->not->toBe('Portal Baru')->and($target->targetTestAccounts()->exists())->toBeFalse();
 
     $this->actingAs($client);
-    Volt::test('pages.workspace', ['area' => 'targets', 'record' => (string) $target->id])
-        ->set('targetForm', $moved)->call('saveTarget')->assertForbidden();
+    $page()->set('targetForm', ['base_url' => 'https://unlisted.test'] + $form)->call('saveTarget')->assertHasErrors('base_url');
+    expect($target->fresh()->base_url)->toBe('https://app.test');
 
-    $this->actingAs(User::query()->firstWhere('email', config('auth.admin.email')));
-    Volt::test('pages.workspace', ['area' => 'targets', 'record' => (string) $target->id])
-        ->set('targetForm', $moved)->call('saveTarget')->assertHasErrors('base_url');
-    expect($target->fresh()->base_url)->toBe('http://localhost:8000');
+    $page()->set('targetForm', $form)->call('saveTarget')->assertHasNoErrors()->assertRedirect();
+    $page()->set('accountForm', $account)->call('addAccount')->assertHasNoErrors();
+    expect($target->fresh())->nama->toBe('Portal Baru')->base_url->toBe('https://new.app.test')
+        ->and($target->targetTestAccounts()->count())->toBe(1);
+
+    $page()->call('deleteTarget')->assertRedirect();
+    expect(Target::query()->find($target->id))->toBeNull();
+});
+
+test('a target with scan history keeps its address and scope, but its name can change even with CRLF scope text', function () {
+    ['client' => $client, 'target' => $target] = workspaceFixture();
+    // localhost is already on the seeded allowlist.
+    AllowedHost::factory()->create(['host' => 'other.test']);
+    $target->targetScopeRules()->createMany([
+        ['pola_domain' => 'api.localhost', 'tipe' => 'include'],
+        ['pola_domain' => '*.cdn.localhost', 'tipe' => 'include'],
+    ]);
+    $form = ['nama' => 'Nama Baru', 'base_url' => 'http://localhost:8000', 'lingkungan' => 'staging', 'include' => "api.localhost\r\n*.cdn.localhost\r\n", 'exclude' => ''];
+    $page = fn () => Volt::test('pages.workspace', ['area' => 'targets', 'record' => (string) $target->id]);
+    $this->actingAs($client);
+
+    $page()->set('targetForm', ['base_url' => 'https://other.test'] + $form)->call('saveTarget')->assertHasErrors('base_url');
+    $page()->set('targetForm', ['include' => 'api.localhost'] + $form)->call('saveTarget')->assertHasErrors('base_url');
+    expect($target->fresh()->base_url)->toBe('http://localhost:8000')->and($target->targetScopeRules()->count())->toBe(2);
+
+    $page()->set('targetForm', $form)->call('saveTarget')->assertHasNoErrors()->assertRedirect();
+    expect($target->fresh()->nama)->toBe('Nama Baru')
+        ->and($target->scans()->count())->toBe(1)
+        ->and($target->targetScopeRules()->count())->toBe(2);
 });
 
 test('test account passwords are stored encrypted and never rendered', function () {

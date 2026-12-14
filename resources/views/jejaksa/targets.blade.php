@@ -113,7 +113,7 @@
                     </div>
                 @endcan
             @else
-                <div class="info-box">Target dikunci setelah dibuat agar scope tidak berubah. Hubungi admin untuk mengubahnya.</div>
+                <div class="info-box">Hanya pemilik target yang bisa mengubah atau menghapus target ini.</div>
             @endif
         @elseif($tab === 'accounts')
             <div class="grid gap-6 lg:grid-cols-2">

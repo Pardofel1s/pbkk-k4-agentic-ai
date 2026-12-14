@@ -163,14 +163,16 @@ describe('targets', function () {
             ->and($rejected->fresh()->status_verifikasi)->toBe(Target::REJECTED);
     });
 
-    it('locks a target for its owner once verified', function () {
+    it('lets owners edit and delete their own targets, verified or not, but never another client\'s', function () {
         $client = userWithRole('client');
+        $other = userWithRole('client');
 
         expect($client->can('update', targetOf($client, Target::PENDING)))->toBeTrue()
             ->and($client->can('delete', targetOf($client, Target::REJECTED)))->toBeTrue()
-            ->and($client->can('update', targetOf($client)))->toBeFalse()
-            ->and($client->can('delete', targetOf($client)))->toBeFalse()
-            ->and($client->can('update', targetOf(userWithRole('client'), Target::PENDING)))->toBeFalse()
+            ->and($client->can('update', targetOf($client)))->toBeTrue()
+            ->and($client->can('delete', targetOf($client)))->toBeTrue()
+            ->and($client->can('update', targetOf($other)))->toBeFalse()
+            ->and($client->can('delete', targetOf($other)))->toBeFalse()
             ->and(seededAdmin()->can('update', targetOf($client)))->toBeTrue();
     });
 

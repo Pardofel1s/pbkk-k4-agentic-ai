@@ -43,7 +43,7 @@
         </div>
         <div class="panel p-5 text-xs leading-6 muted">
             <h3 class="mb-2 font-semibold text-slate-200">Whitelist host</h3>
-            Host pada Base URL harus ada di whitelist yang dikelola Admin, jika tidak target ditolak saat dibuat. Target yang berhasil dibuat langsung bisa dipindai, lalu dikunci agar scope tidak berubah.
+            Host pada Base URL harus ada di whitelist yang dikelola Admin, jika tidak target ditolak saat dibuat. Target yang berhasil dibuat langsung bisa dipindai. Setelah ada riwayat scan, Base URL dan scope tidak bisa diubah lagi agar hasil scan lama tetap sesuai.
         </div>
     </aside>
 </form>
