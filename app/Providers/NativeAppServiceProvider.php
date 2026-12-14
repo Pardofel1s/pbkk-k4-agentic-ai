@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use Database\Seeders\RolesAndAdminSeeder;
 use Illuminate\Support\Facades\Artisan;
+use Native\Desktop\Facades\Menu;
 use Native\Desktop\Facades\Window;
 use Native\Desktop\Contracts\ProvidesPhpIni;
 
@@ -17,6 +18,19 @@ class NativeAppServiceProvider implements ProvidesPhpIni
     {
         // The built app migrates automatically but never seeds; roles + admin are required (docs/rbac.md).
         Artisan::call('db:seed', ['--class' => RolesAndAdminSeeder::class, '--force' => true]);
+
+        // The desktop window has no address bar, so the admin portal needs its own menu entry.
+        Menu::create(
+            Menu::make(
+                Menu::route('dashboard', 'Portal Client'),
+                Menu::route('filament.admin.auth.login', 'Masuk Admin'),
+                Menu::separator(),
+                Menu::quit(),
+            )->label('Jejaksa'),
+            Menu::edit(),
+            Menu::view(),
+            Menu::window(),
+        );
 
         Window::open()
             ->title('Jejaksa')
