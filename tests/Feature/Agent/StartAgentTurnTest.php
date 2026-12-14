@@ -162,8 +162,12 @@ it('approving a proposed plan starts a real scan through StartScan and links it 
         ->and($scan->fresh()->chat_session_id)->toBe($this->session->id)
         ->and($this->session->scans()->count())->toBe(1);
 
-    Queue::assertPushed(\App\Jobs\RunScan::class, fn (\App\Jobs\RunScan $job): bool => $job->scanId === $scan->id);
-    Queue::assertPushed(RunAgentTurn::class, fn (RunAgentTurn $job): bool => $job->executeApprovedPlan === true && $job->scanId === $scan->id);
+    // The summary turn is chained after RunScan, so it starts only once the scan is done.
+    Queue::assertPushedWithChain(\App\Jobs\RunScan::class, [RunAgentTurn::class], fn (\App\Jobs\RunScan $job): bool => $job->scanId === $scan->id);
+    Queue::assertNotPushed(RunAgentTurn::class);
+
+    $summary = unserialize(Queue::pushed(\App\Jobs\RunScan::class)->sole()->chained[0]);
+    expect($summary->executeApprovedPlan)->toBeTrue()->and($summary->scanId)->toBe($scan->id);
 });
 
 it('allows rejecting a proposed plan without starting any scan or tool', function () {

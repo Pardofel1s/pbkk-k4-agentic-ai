@@ -178,18 +178,7 @@ class StartAgentTurn
             $plan['steps'] = $steps;
             $session->update(['pending_plan' => $plan]);
 
-            $scan = null;
-
-            if ($approvedToolNames !== []) {
-                $profile = $this->resolvePlanProfile($user, $approvedToolNames);
-                $scan = $this->startScan->handle($user, $target, $profile->id);
-
-                Scan::query()
-                    ->whereKey($scan->id)
-                    ->update(['chat_session_id' => $session->id]);
-            }
-
-            RunAgentTurn::dispatch(
+            $summary = fn (?Scan $scan): RunAgentTurn => new RunAgentTurn(
                 $session->id,
                 $user->id,
                 $target->id,
@@ -198,6 +187,20 @@ class StartAgentTurn
                 false,
                 true,
             );
+
+            $scan = null;
+
+            if ($approvedToolNames === []) {
+                dispatch($summary(null));
+            } else {
+                // The tools run once, in RunScan; the agent's summary is chained after it.
+                $profile = $this->resolvePlanProfile($user, $approvedToolNames);
+                $scan = $this->startScan->handle($user, $target, $profile->id, then: function (Scan $scan) use ($session, $summary): RunAgentTurn {
+                    Scan::query()->whereKey($scan->id)->update(['chat_session_id' => $session->id]);
+
+                    return $summary($scan);
+                });
+            }
         } catch (Throwable $e) {
             $lock->release();
 
