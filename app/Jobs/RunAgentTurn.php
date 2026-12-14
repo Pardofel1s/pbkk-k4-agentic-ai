@@ -8,6 +8,7 @@ use App\Models\Target;
 use App\Models\User;
 use App\Services\Agent\AgentLoop;
 use App\Services\Agent\StartAgentTurn;
+use App\Services\DesktopNotifier;
 use App\Tools\ToolContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -49,18 +50,22 @@ class RunAgentTurn implements ShouldQueue
     public function handle(AgentLoop $loop, StartAgentTurn $gate): void
     {
         try {
-            $this->runTurn($loop, $gate);
+            $replied = $this->runTurn($loop, $gate);
         } finally {
             $this->releaseLock();
         }
+
+        if ($replied !== null) {
+            $this->notifyResult($replied);
+        }
     }
 
-    private function runTurn(AgentLoop $loop, StartAgentTurn $gate): void
+    private function runTurn(AgentLoop $loop, StartAgentTurn $gate): ?bool
     {
         $session = ChatSession::query()->find($this->chatSessionId);
 
         if ($session === null) {
-            return;
+            return null;
         }
 
         $user = User::query()->find($this->userId);
@@ -73,18 +78,18 @@ class RunAgentTurn implements ShouldQueue
                 'isi' => 'Permintaan tidak dijalankan: izin akses atau status target sudah berubah.',
             ]);
 
-            return;
+            return false;
         }
 
         $context = new ToolContext($user, $target, $scan);
 
         if ($this->executeApprovedPlan) {
             $loop->runApprovedPlan($session, $context);
-
-            return;
+        } else {
+            $loop->run($session, $context, $this->requireApproval);
         }
 
-        $loop->run($session, $context, $this->requireApproval);
+        return true;
     }
 
     /**
@@ -99,6 +104,15 @@ class RunAgentTurn implements ShouldQueue
         ]);
 
         $this->releaseLock();
+        $this->notifyResult(false);
+    }
+
+    private function notifyResult(bool $replied): void
+    {
+        app(DesktopNotifier::class)->notify(
+            'Jejaksa',
+            $replied ? 'Ada balasan baru dari Asisten AI.' : 'Permintaan ke Asisten AI gagal diselesaikan.',
+        );
     }
 
     private function releaseLock(): void
