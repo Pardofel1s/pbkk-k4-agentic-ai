@@ -260,10 +260,15 @@ new #[Layout('layouts.app')] class extends Component
         $scan = $session->scans()->findOrFail($scanId);
         $this->authorize('update', $scan);
 
-        if (in_array($scan->status, [Scan::QUEUED, Scan::RUNNING], true)) {
-            $scan->update(['status' => Scan::CANCELLED, 'finished_at' => now()]);
-            $this->notice = "Scan #{$scan->id} dibatalkan.";
-        }
+        // Conditional update: a scan that finishes at the same moment is never overwritten.
+        // A running agent turn for this scan sees the new status and stops (AgentLoop::cancelled()).
+        $cancelled = Scan::query()->whereKey($scan->id)
+            ->whereIn('status', [Scan::QUEUED, Scan::RUNNING])
+            ->update(['status' => Scan::CANCELLED, 'finished_at' => now()]);
+
+        $this->notice = $cancelled > 0
+            ? "Scan #{$scan->id} dibatalkan."
+            : "Scan #{$scan->id} sudah selesai, jadi tidak dibatalkan.";
     }
 
     public function generateSessionReport(int $scanId, GenerateReport $generate): void

@@ -320,3 +320,77 @@ it('does not save a plan or execute any tool when the client cancels while AI is
 
     Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'example.test'));
 });
+
+/**
+ * Store an approved two-step plan on the session and return a running scan linked to it.
+ */
+function approvedPlanScan(ChatSession $session, Target $target): Scan
+{
+    $steps = [];
+    foreach (['call_a', 'call_b'] as $id) {
+        $steps[] = ['id' => $id, 'tool_name' => 'check_security_headers', 'arguments' => ['url' => 'https://example.test/'.$id], 'url' => 'https://example.test/'.$id, 'registered' => true, 'denied_by_path' => null, 'approved' => true];
+    }
+    $session->update(['target_id' => $target->id, 'pending_plan' => ['status' => 'awaiting_approval', 'steps' => $steps]]);
+
+    $scan = Scan::factory()->for($target)->create(['status' => Scan::RUNNING]);
+    Scan::query()->whereKey($scan->id)->update(['chat_session_id' => $session->id]);
+
+    return $scan;
+}
+
+it('stops when the backing scan is cancelled from the scan list while the AI is planning', function () {
+    $scan = Scan::factory()->for($this->target)->create(['status' => Scan::RUNNING]);
+
+    Http::fake([
+        'llm.test/*' => function () use ($scan) {
+            // Only the scan row changes, as the scan list's Batalkan button does; no cache flag.
+            Scan::query()->whereKey($scan->id)->update(['status' => Scan::CANCELLED]);
+
+            return Http::response(llmToolCallReply('check_security_headers', ['url' => 'https://example.test'], 'call_plan'));
+        },
+        'example.test*' => Http::response('should never run'),
+    ]);
+
+    $reply = $this->loop->run($this->session, new ToolContext($this->client, $this->target, $scan), requireApproval: true);
+
+    expect($reply->isi)->toContain('dibatalkan')
+        ->and($this->session->fresh()->hasPendingPlan())->toBeFalse()
+        ->and(ToolCallRecord::query()->count())->toBe(0);
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'example.test'));
+});
+
+it('runs nothing when the scan was cancelled while the approved plan waited in the queue', function () {
+    $scan = approvedPlanScan($this->session, $this->target);
+    Scan::query()->whereKey($scan->id)->update(['status' => Scan::CANCELLED]);
+    Http::fake(['*' => Http::response('should never be called')]);
+    $before = $this->session->chatMessages()->count();
+
+    $reply = $this->loop->runApprovedPlan($this->session->fresh(), new ToolContext($this->client, $this->target, $scan));
+
+    expect($reply->isi)->toContain('dibatalkan')
+        ->and($this->session->chatMessages()->count())->toBe($before + 1)
+        ->and($this->session->fresh()->hasPendingPlan())->toBeFalse()
+        ->and(ToolCallRecord::query()->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+it('stops between plan steps and asks no AI summary once the scan is cancelled mid-run', function () {
+    $scan = approvedPlanScan($this->session, $this->target);
+    Http::fake([
+        'example.test/call_a' => function () use ($scan) {
+            Scan::query()->whereKey($scan->id)->update(['status' => Scan::CANCELLED]);
+
+            return Http::response('ok');
+        },
+        'example.test/*' => Http::response('should never run'),
+        'llm.test/*' => Http::response(llmTextReply('ringkasan yang tidak boleh tersimpan')),
+    ]);
+
+    $reply = $this->loop->runApprovedPlan($this->session->fresh(), new ToolContext($this->client, $this->target, $scan));
+
+    expect($reply->isi)->toContain('dibatalkan')
+        ->and(ToolCallRecord::query()->count())->toBe(1)
+        ->and($this->session->chatMessages()->where('isi', 'like', '%ringkasan%')->exists())->toBeFalse()
+        ->and($scan->fresh()->status)->toBe(Scan::CANCELLED);
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'call_b') || str_contains($request->url(), 'llm.test'));
+});

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\ChatSession;
+use App\Models\Scan;
 use App\Models\Target;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
@@ -330,4 +331,22 @@ it('updates session deny-paths via /deny slash command without calling the LLM',
 
     expect($session->activeDenyPaths())->toBe(['/logout', '/admin', '/billing']);
     Http::assertNothingSent();
+});
+
+it('cancels only active scans of the session and never overwrites a finished one', function () {
+    $user = agentClient();
+    $target = demoTarget($user);
+    $session = ChatSession::factory()->for($user)->create(['target_id' => $target->id]);
+    $running = Scan::factory()->for($target)->create(['status' => Scan::RUNNING]);
+    $completed = Scan::factory()->for($target)->create(['status' => Scan::COMPLETED]);
+    Scan::query()->whereKey([$running->id, $completed->id])->update(['chat_session_id' => $session->id]);
+
+    $this->actingAs($user);
+    $chat = Volt::test('agent.chat')->call('selectSession', $session->id);
+
+    $chat->call('cancelScan', $completed->id)->assertSet('notice', "Scan #{$completed->id} sudah selesai, jadi tidak dibatalkan.");
+    $chat->call('cancelScan', $running->id)->assertSet('notice', "Scan #{$running->id} dibatalkan.");
+
+    expect($completed->fresh()->status)->toBe(Scan::COMPLETED)
+        ->and($running->fresh()->status)->toBe(Scan::CANCELLED);
 });
