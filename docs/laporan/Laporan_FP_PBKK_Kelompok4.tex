@@ -23,6 +23,8 @@
 % Penanda bagian yang belum diisi. Cari "TODO" sebelum dikumpulkan.
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 % \gambar{file}{lebar (0-1)}{keterangan}: kalau file belum ada di images/, tampil kotak penanda.
+% \sbimg{file}: gambar sel storyboard; kalau file belum ada, tampil kotak penanda.
+\newcommand{\sbimg}[1]{\IfFileExists{images/#1}{{\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=78mm]{#1}}}}{\fbox{\parbox[c][3cm][c]{72mm}{\centering\textcolor{red}{\textit{[Gambar belum ada: images/#1]}}}}}}
 \newcommand{\gambar}[3]{\begin{figure}[H]\centering\IfFileExists{images/#1}{\fbox{\includegraphics[width=#2\linewidth,height=0.78\textheight,keepaspectratio]{#1}}}{\fbox{\parbox[c][4cm][c]{0.8\linewidth}{\centering\textcolor{red}{\textit{[Gambar belum ada: images/#1]}}}}}\caption{#3}\end{figure}}
 
 \begin{document}
@@ -239,26 +241,6 @@ Gambar~\ref{fig:erd} menampilkan tabel yang menyimpan sesi chat dan log. Tabel l
 \gambar{erd.png}{1}{ERD lengkap aplikasi Jejaksa. Kolom tautan sesi--target--scan tercantum pada kotak catatan \textit{chat\_sessions \& scans}. Tabel \texttt{chat\_logs} digambar pada Gambar~\ref{fig:erd}\label{fig:erd-lengkap}}
 
 % =====================================================================
-\section{Tampilan Aplikasi}
-Seluruh gambar pada bagian ini diambil otomatis dengan Playwright dari aplikasi yang berjalan secara lokal. Data scan, temuan, dan log tool berasal dari scan sungguhan ke target milik tim, bukan data contoh.
-
-\subsection{Sesi Agent dan Persetujuan Rencana}
-Gambar~\ref{fig:agent} menampilkan sesi baru di halaman \texttt{/agent}. Satu sesi terhubung ke satu target. Tab \textit{Progres}, \textit{Temuan}, dan \textit{Laporan} di bagian atas menampilkan scan yang berasal dari rencana yang disetujui pada sesi itu. Kotak input menerima prompt biasa maupun perintah \texttt{/plan}, \texttt{/graf}, dan \texttt{/deny}.
-
-\gambar{ss-agent-chat.png}{0.95}{Halaman sesi agent: AI menyusun rencana tool dulu, tidak ada pengujian sebelum disetujui\label{fig:agent}}
-
-\gambar{ss-agent-rencana.png}{0.95}{Usulan rencana dari LLM yang menunggu persetujuan Client, lalu jawaban akhir beserta bukti tool}
-
-\subsection{Hasil Scan dan Temuan}
-\gambar{ss-scan-detail.png}{0.95}{Ringkasan scan: progres, jejak pengujian, dan distribusi risiko}
-\gambar{ss-temuan.png}{0.95}{Daftar temuan hasil \texttt{FindingRules} beserta CWE, tingkat risiko, dan status}
-
-\subsection{Portal Admin dan Pemisahan Login}
-\gambar{ss-admin-dashboard.png}{0.85}{Dashboard Portal Admin (Filament): jumlah pengguna, target, scan, temuan terbuka, scan per hari, temuan per tingkat bahaya, serta pemakaian tool}
-\gambar{ss-admin-tool.png}{0.95}{Katalog tool di Portal Admin. Tool yang dimatikan ditolak oleh \texttt{ToolExecutor}}
-\gambar{ss-login-admin-ditolak.png}{0.95}{Akun Admin ditolak di halaman login Client dan diarahkan ke \texttt{/admin/login}}
-
-% =====================================================================
 \section{Pembagian Tugas Anggota Kelompok}
 \begin{table}[H]\centering\caption{Anggota Kelompok 4 dan area tanggung jawab}
 \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{38mm}lY}\toprule
@@ -268,17 +250,67 @@ Adrian Afzal Zaidana (@build-zaidana) & 5025241151 & \textbf{BE-2: LLM, tool, da
 Kamal Zaky Adinata (@Pardofel1s) & 5025241153 & \textbf{BE-1: data, autentikasi, RBAC, dan HTTP} (\texttt{database/}, \texttt{app/Models/}, \texttt{app/Http/}, \texttt{routes/}): migrasi dan ERD, role dan permission Spatie, whitelist host, API chat, mesin scan, dan tool OWASP WSTG.\\
 Shifa Alya Dewi (@shfawr) & 5025241176 & \textbf{Portal Admin}: Filament 4 dengan katalog tool, whitelist host, dan dashboard statistik, serta dokumentasi cadangan LLM dan \textit{streaming}.\\
 Fathiya Nayla Husna Wibowo (@artificialangel) & 5025241204 & \textbf{Alur Client}: target langsung dapat dipindai tanpa verifikasi dengan pengecekan whitelist host, uji ulang yang hanya menutup temuan bila tool pemeriksanya berhasil, sertifikat otomatis saat uji ulang bersih, dan penyesuaian izin RBAC Admin.\\
-Angela Vania Sugiyono (@shzirley) & 5025241226 & \textbf{FE: antarmuka dan \textit{packaging}} (\texttt{resources/}, \texttt{app/Livewire/}): halaman landing dan workspace Jejaksa, halaman \texttt{/agent}, aplikasi desktop NativePHP (.exe), dan laporan ini. Perbaikan integrasi pasca-merge: \textit{fixture} tes \texttt{StartAgentTurn} (\#27), pemilik dapat mengedit targetnya (\#32), pembatalan scan menghentikan agent (\#30), langkah rencana hanya dijalankan sekali oleh \texttt{RunScan} (\#28) dan sesuai argumennya (\#29), serta pemisahan login Admin dan Client (\#31).\\
+Angela Vania Sugiyono (@shzirley) & 5025241226 & \textbf{FE: identitas visual, antarmuka, dan \textit{packaging}} (\texttt{resources/}, \texttt{app/Livewire/}, \texttt{public/brand/}): menyusun \textit{Graphic Standard Manual} (GSM) Jejaksa, yaitu logo (versi terang, gelap, dan simbol), favicon, palet warna \textit{Midnight--Teal}, tipografi Plus Jakarta Sans dan Cascadia Code, serta slogan ``Setiap celah, jelas jejaknya.''; mendesain dan membangun halaman landing, login, register, dan \textit{workspace} Jejaksa (PR \#11), halaman \texttt{/agent}, aplikasi desktop NativePHP (.exe), serta laporan ini beserta \textit{storyboard} antarmukanya. Perbaikan integrasi pasca-merge: \textit{fixture} tes \texttt{StartAgentTurn} (\#27), pemilik dapat mengedit targetnya (\#32), pembatalan scan menghentikan agent (\#30), langkah rencana hanya dijalankan sekali oleh \texttt{RunScan} (\#28) dan sesuai argumennya (\#29), serta pemisahan login Admin dan Client (\#31).\\
 \bottomrule\end{tabularx}\end{table}
 
 Tes otomatis (\texttt{tests/}), CI (\texttt{.github/}), dan README menjadi tanggung jawab bersama. Setiap anggota menulis tes untuk areanya sendiri.
 
 % =====================================================================
 \section{Lampiran}
+\subsection{Tautan}
 \begin{itemize}
 \item Repositori GitHub: \url{https://github.com/Pardofel1s/pbkk-k4-agentic-ai}
 \item Cara menjalankan aplikasi dan konfigurasi LLM tercantum di \texttt{README.md}.
 \item Dokumentasi API chat: \path{docs/api-chat-ai.md}. Rancangan RBAC: \path{docs/rbac.md}.
 \end{itemize}
+
+\subsection{Antarmuka Aplikasi Web (Client)}
+Berikut dokumentasi visual antarmuka \textit{website} Jejaksa untuk pengguna (Client), disusun dalam bentuk \textit{storyboard}. Seluruh gambar diambil otomatis dengan Playwright dari aplikasi yang berjalan secara lokal. Data scan, temuan, laporan, dan log tool berasal dari scan sungguhan ke target milik tim, bukan data contoh.
+
+\begin{longtable}{>{\centering\arraybackslash}m{9mm}>{\raggedright\arraybackslash}m{52mm}>{\centering\arraybackslash}m{80mm}}
+\caption{\textit{Storyboard} antarmuka Client}\label{tab:sb-client}\\\toprule
+\textbf{No.} & \textbf{Deskripsi} & \textbf{Gambar}\\\midrule\endfirsthead
+\toprule\textbf{No.} & \textbf{Deskripsi} & \textbf{Gambar}\\\midrule\endhead
+1. & Halaman \textit{Beranda} (\texttt{/}) yang terbuka untuk umum. Menampilkan slogan, pratinjau \textit{workspace}, alur kerja, batas penggunaan, dan FAQ, serta tombol \textit{Masuk ke Jejaksa}. & \sbimg{sb/01-landing.jpg}\\\midrule
+2. & Halaman \textit{Login Client} (\texttt{/login}). Form email dan password divalidasi oleh \texttt{LoginForm}. Akun Admin ditolak di halaman ini dan diarahkan ke \texttt{/admin/login}. & \sbimg{sb/02-login.jpg}\\\midrule
+3. & Halaman \textit{Daftar Akun} (\texttt{/register}). Pendaftaran publik selalu membuat akun dengan \textit{role} \texttt{client} (Spatie Permission). & \sbimg{sb/03-register.jpg}\\\midrule
+4. & Halaman \textit{Dashboard} (\texttt{/dashboard}) berisi ringkasan target, pemindaian aktif, temuan terbuka, dan laporan, beserta prioritas perbaikan dan langkah berikutnya. Data hanya diambil dari target milik Client (\textit{scope} \texttt{visibleTo}). & \sbimg{sb/04-dashboard.jpg}\\\midrule
+5. & Halaman \textit{Daftar Target} (\texttt{/targets}) yang memuat aplikasi web milik Client beserta lingkungan pengujiannya, lengkap dengan pencarian nama atau URL. Data dari tabel \texttt{targets}. & \sbimg{sb/05-targets.jpg}\\\midrule
+6. & Halaman \textit{Detail Target} (\texttt{/targets/\{id\}}) yang menampilkan konteks pengujian, domain dalam \textit{scope}, akun uji, riwayat pemindaian, dan laporan. Status \textit{Siap diuji} muncul karena host target ada di \textit{whitelist}. & \sbimg{sb/06-target-detail.jpg}\\\midrule
+7. & Halaman \textit{Tambah Target} (\texttt{/targets/create}). Client mengisi nama, lingkungan, base URL, serta domain tambahan dan domain yang dikecualikan (tabel \texttt{target\_scope\_rules}). Host diperiksa terhadap tabel \texttt{allowed\_hosts} oleh \texttt{TargetHostCheck}. & \sbimg{sb/07-target-create.jpg}\\\midrule
+8. & Halaman \textit{Siapkan Pemindaian} (\texttt{/scans/create}). \textit{Wizard} empat langkah: pilih target, \textit{scope} dan akun uji, profil pengujian, lalu tinjau dan mulai. Tombol terakhir memanggil \textit{action} \texttt{StartScan}. & \sbimg{sb/08-scan-create.jpg}\\\midrule
+9. & Halaman \textit{Daftar Pemindaian} (\texttt{/scans}) yang menampilkan status setiap scan (antrean, berjalan, selesai, dibatalkan) dan waktunya. Scan yang masih berjalan dapat dibatalkan. & \sbimg{sb/09-scans.jpg}\\\midrule
+10. & Halaman \textit{Detail Pemindaian} (\texttt{/scans/\{id\}}) berisi progres, jejak pengujian, distribusi risiko, serta tab Temuan, Aktivitas tool, Konfigurasi, dan Laporan. Tersedia tombol \textit{Re-test} dan \textit{Buat laporan}. & \sbimg{sb/10-scan-detail.jpg}\\\midrule
+11. & Halaman \textit{Detail Eksekusi Tool} (\texttt{/executions/\{id\}}) yang menampilkan argumen dan output setiap tool yang dijalankan scan. Data dari tabel \texttt{tool\_calls} (kolom \texttt{parameter} dan \texttt{hasil}). & \sbimg{sb/11-execution.jpg}\\\midrule
+12. & Halaman \textit{Temuan} (\texttt{/findings}) berisi daftar kerentanan hasil \texttt{FindingRules} beserta CWE, tingkat risiko, target, dan status, dengan pencarian dan filter risiko. & \sbimg{sb/12-findings.jpg}\\\midrule
+13. & Halaman \textit{Detail Temuan} (\texttt{/findings/\{id\}}) berisi lokasi temuan, bukti output tool, rekomendasi perbaikan, dan diskusi komentar. Client dapat mengubah status temuan dan menjalankan \textit{re-test} dari scan sumber. & \sbimg{sb/13-finding-detail.jpg}\\\midrule
+14. & Halaman \textit{Laporan} (\texttt{/reports}) yang memuat arsip laporan per pemindaian beserta versi, format, dan waktu pembuatannya. Data dari tabel \texttt{reports}. & \sbimg{sb/14-reports.jpg}\\\midrule
+15. & Halaman \textit{Detail Laporan} (\texttt{/reports/\{id\}}) yang menampilkan pratinjau laporan pengujian beserta temuan dan rekomendasi. Tersedia tombol \textit{Buat versi baru}, \textit{Analisis AI}, dan \textit{Unduh HTML}, serta kolom diskusi. & \sbimg{sb/15-report-detail.jpg}\\\midrule
+16. & Halaman \textit{Sertifikat} (\texttt{/certificates}) yang menjelaskan syarat penerbitan otomatis: sertifikat terbit bila \textit{re-test} selesai tanpa temuan terbuka. Data dari tabel \texttt{certificates}. & \sbimg{sb/16-certificates.jpg}\\\midrule
+17. & Halaman \textit{Profil Scan} (\texttt{/scan-profiles}) yang memuat profil bawaan (Baseline Web, Konfigurasi Server, Port Discovery, Web Lengkap) beserta daftar tool-nya. Client juga dapat membuat profil sendiri. & \sbimg{sb/17-scan-profiles.jpg}\\\midrule
+18. & Halaman \textit{Katalog Tool} (\texttt{/tools}) yang menampilkan sembilan tool DAST beserta deskripsi, status, dan jumlah pemakaiannya. Halaman ini hanya bisa dibaca oleh Client; pengaturannya ada di Portal Admin. & \sbimg{sb/18-tools.jpg}\\\midrule
+19. & Halaman \textit{Jenis Kerentanan} (\path{/vulnerability-types}) berisi klasifikasi kerentanan berdasarkan CWE dan OWASP Top 10, beserta jumlah temuan Client untuk setiap jenis. & \sbimg{sb/19-vuln-types.jpg}\\\midrule
+20. & Halaman \textit{Pengguna \& Akses} (\texttt{/users}) yang menampilkan akun Client dan matriks hak akses setiap \textit{role} (RBAC Spatie Permission). & \sbimg{sb/20-users.jpg}\\\midrule
+21. & Halaman \textit{Pengaturan} (\texttt{/settings}) berisi ringkasan akun, status layanan (LLM, Ollama, antrean), host yang boleh diuji dari \texttt{allowed\_hosts}, batas agent, dan pilihan tema. & \sbimg{sb/21-settings.jpg}\\\midrule
+22. & Halaman \textit{Chat AI} (\texttt{/agent}). Satu sesi terikat ke satu target. Saran rencana mengikuti pilar OWASP WSTG, dan kotak input menerima prompt maupun perintah \texttt{/plan}, \texttt{/graf}, dan \texttt{/deny}. Tab Chat, Progres, Temuan, dan Laporan menampilkan scan dari sesi itu. & \sbimg{sb/22-agent.jpg}\\\midrule
+23. & Halaman \textit{Chat AI} setelah prompt dikirim. LLM mengusulkan rencana tool yang menunggu persetujuan Client (\texttt{pending\_plan}). Setelah disetujui, scan berjalan dan AI menjawab dengan bukti dari \texttt{tool\_calls}. & \sbimg{ss-agent-rencana.png}\\\midrule
+24. & Halaman \textit{Profil \& Keamanan} (\texttt{/profile}) untuk mengubah nama, email, dan password akun. & \sbimg{sb/25-profile.jpg}\\\midrule
+\end{longtable}
+
+\subsection{Antarmuka Portal Admin}
+Portal Admin dibangun dengan Filament 4 dan terpisah dari \textit{workspace} Client.
+
+\begin{longtable}{>{\centering\arraybackslash}m{9mm}>{\raggedright\arraybackslash}m{52mm}>{\centering\arraybackslash}m{80mm}}
+\caption{\textit{Storyboard} antarmuka Portal Admin}\label{tab:sb-admin}\\\toprule
+\textbf{No.} & \textbf{Deskripsi} & \textbf{Gambar}\\\midrule\endfirsthead
+\toprule\textbf{No.} & \textbf{Deskripsi} & \textbf{Gambar}\\\midrule\endhead
+1. & Halaman \textit{Login Admin} (\texttt{/admin/login}) milik Portal Admin Filament 4. Hanya akun dengan izin \texttt{users.manage} yang dapat masuk. & \sbimg{sb/26-admin-login.jpg}\\\midrule
+2. & Pemisahan login: akun Admin yang mencoba masuk lewat \texttt{/login} ditolak dengan pesan untuk memakai \texttt{/admin/login}, sehingga sesi Admin dan Client tidak tercampur. & \sbimg{sb/26b-admin-ditolak.jpg}\\\midrule
+3. & Halaman \textit{Dashboard Admin} (\texttt{/admin}) berisi total pengguna, target, scan, dan temuan terbuka, serta grafik scan per hari, temuan per tingkat bahaya, dan pemakaian tool (\textit{widget} Filament). & \sbimg{sb/27-admin-dashboard.jpg}\\\midrule
+4. & Halaman \textit{Katalog Tool} Admin (\texttt{/admin/tools}). Admin menyalakan atau mematikan tool dengan \textit{toggle}; tool yang mati ditolak oleh \texttt{ToolExecutor} dan \texttt{RunScan}. & \sbimg{sb/28-admin-tools.jpg}\\\midrule
+5. & Halaman \textit{Whitelist Host} (\path{/admin/allowed-hosts}) yang memuat daftar host yang boleh diuji beserta status aktifnya. Data dari tabel \texttt{allowed\_hosts}. & \sbimg{sb/29-admin-hosts.jpg}\\\midrule
+6. & Halaman \textit{Tambah Host} (\path{/admin/allowed-hosts/create}). Host divalidasi tanpa skema, path, port, atau \textit{wildcard}, dan duplikat ditolak. & \sbimg{sb/30-admin-host-create.jpg}\\\midrule
+7. & Halaman \textit{Pengguna} Admin (\texttt{/admin/users}) yang memuat daftar akun beserta \textit{role}. Admin dapat menghapus akun Client sesuai \texttt{UserPolicy}. & \sbimg{sb/31-admin-users.jpg}\\\midrule
+\end{longtable}
 
 \end{document}
