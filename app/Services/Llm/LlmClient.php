@@ -20,8 +20,11 @@ use UnexpectedValueException;
  */
 class LlmClient
 {
-    public function __construct(private readonly ToolRegistry $tools)
+    private readonly LlmConfig $config;
+
+    public function __construct(private readonly ToolRegistry $tools, ?LlmConfig $config = null)
     {
+        $this->config = $config ?? app(LlmConfig::class);
     }
 
     /**
@@ -73,9 +76,9 @@ class LlmClient
             };
         }
 
-        if ((bool) config('llm.ollama.enabled', false)) {
+        if ($this->config->ollamaEnabled()) {
             try {
-                return $this->sendChat($messages, $options, config('llm.ollama'), $emit);
+                return $this->sendChat($messages, $options, $this->config->ollamaProvider(), $emit);
             } catch (ConnectionException | RequestException $exception) {
                 if ($hasOutput || ($exception instanceof RequestException && ! $exception->response->serverError())) {
                     throw $exception;
@@ -89,13 +92,7 @@ class LlmClient
             }
         }
 
-        return $this->sendChat($messages, $options, [
-            'base_url' => config('llm.base_url'),
-            'model' => config('llm.model'),
-            'api_key' => config('llm.api_key'),
-            'connect_timeout' => 5,
-            'timeout' => (int) config('llm.timeout', 120),
-        ], $emit);
+        return $this->sendChat($messages, $options, $this->config->remoteProvider(), $emit);
     }
 
     /**

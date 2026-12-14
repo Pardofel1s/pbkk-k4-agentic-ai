@@ -7,6 +7,7 @@ use App\Models\Finding;
 use App\Models\Report;
 use App\Models\User;
 use App\Services\Llm\LlmClient;
+use App\Services\Llm\LlmConfig;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Gate;
@@ -48,7 +49,7 @@ class AnalyzeReport
         }
 
         $comment = $report->comments()->make([
-            'isi' => self::PREFIX.' ('.($reply->raw['model'] ?? config('llm.model'))."):\n\n".trim((string) $reply->content),
+            'isi' => self::PREFIX.' ('.($reply->raw['model'] ?? app(LlmConfig::class)->model())."):\n\n".trim((string) $reply->content),
         ]);
         $comment->user()->associate($user);
         $comment->save();

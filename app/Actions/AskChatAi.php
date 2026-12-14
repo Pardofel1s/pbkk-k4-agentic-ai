@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Models\ChatLog;
 use App\Models\User;
 use App\Services\Llm\LlmClient;
+use App\Services\Llm\LlmConfig;
 
 class AskChatAi
 {
@@ -40,7 +41,7 @@ class AskChatAi
         return $user->chatLogs()->create([
             'prompt' => $prompt,
             'ai_response' => $response->content ?? '',
-            'model_used' => $response->raw['model'] ?? config('llm.model'),
+            'model_used' => $response->raw['model'] ?? app(LlmConfig::class)->model(),
             'prompt_tokens' => $promptTokens,
             'completion_tokens' => $completionTokens,
             'total_tokens' => $usage['total_tokens'] ?? (($promptTokens ?? 0) + ($completionTokens ?? 0)),
