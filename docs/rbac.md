@@ -21,7 +21,7 @@ client / admin daftar target ──> host base_url aktif di whitelist ──> la
 - Scan hanya boleh dijalankan ke target `verified` **dan** host-nya masih aktif di whitelist (rem etis: tidak ada pengujian ke sistem tanpa izin). `StartScan` menolak dengan alasan jelas, dan `RunScan` mengecek ulang kalau host dikeluarkan saat scan menunggu di antrean.
 - Tidak ada verifikasi manual. Kolom `status_verifikasi` tetap ada, tetapi target baru selalu `verified` (`CreateTarget`). `RolesAndAdminSeeder` mengubah target lama berstatus `pending` menjadi `verified`; target `rejected` dibiarkan.
 - `targets.user_id` = pemilik target (client, atau admin untuk target internal).
-- Target `pending` / `rejected` (data lama): pemilik boleh edit & hapus. Target `verified`: **terkunci** untuk client (ubah `base_url`/scope = celah). Admin boleh mengubah atau menghapus target apa pun; kalau `base_url` diubah, host barunya dicek ke whitelist lagi.
+- Pemilik boleh mengedit, menambah akun uji, dan menghapus target miliknya, apa pun statusnya. Client lain tetap ditolak (403). Kalau `base_url` diubah, host barunya dicek ke whitelist lagi. Setelah target punya riwayat scan, `base_url` dan scope tidak bisa diubah agar scan dan laporan lama tetap sesuai; nama dan lingkungan tetap bisa diubah. Admin boleh mengubah atau menghapus target apa pun dengan aturan yang sama.
 
 ## Permission
 
@@ -93,7 +93,7 @@ comments: id, user_id (FK cascade), commentable_type, commentable_id, isi (text)
 - [x] Action class: `CreateTarget` (semua target langsung verified, host dicek ke whitelist). `VerifyTarget` dihapus
 - [x] Route + middleware `can:`
 - [x] Satu baris di area FE (minta review @shzirley): `assignRole('client')` di `livewire/pages/auth/register.blade.php`, panggil seeder di `NativeAppServiceProvider::boot()`
-- [x] Test: tiap role diizinkan/ditolak, IDOR antar client, target terkunci setelah verified, register = client, pembersihan komentar
+- [x] Test: tiap role diizinkan/ditolak, IDOR antar client, pemilik bisa edit/hapus target, alamat & scope tetap setelah ada riwayat scan, register = client, pembersihan komentar
 
 **FE (@shzirley)** — halaman Volt memanggil `$this->authorize(...)` + action class BE-1; menu disembunyikan dengan `@can`
 - [ ] Target: daftar dan form (client & admin). Halaman verifikasi dihapus

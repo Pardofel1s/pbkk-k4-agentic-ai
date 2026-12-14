@@ -305,6 +305,14 @@ new #[Layout('layouts.app')] class extends Component {
                 throw ValidationException::withMessages(['base_url' => $reason]);
             }
 
+            // Old scans and reports must keep describing the address and scope they tested.
+            // Rules are compared after parsing, so textarea \r\n vs stored \n is not a change.
+            $ruleSet = fn (iterable $list): array => collect($list)->map(fn ($r): string => "{$r['tipe']}:{$r['pola_domain']}")->sort()->values()->all();
+            if ($target->scans()->exists()
+                && ($fields['base_url'] !== $target->base_url || $ruleSet($rules) !== $ruleSet($target->targetScopeRules))) {
+                throw ValidationException::withMessages(['base_url' => 'Alamat dan scope tidak bisa diubah karena target ini sudah punya riwayat scan. Nama dan lingkungan tetap bisa diubah.']);
+            }
+
             $target->update($fields);
         } else {
             $target = $create->handle(auth()->user(), $fields);

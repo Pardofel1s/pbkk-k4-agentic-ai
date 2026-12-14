@@ -27,7 +27,8 @@ class TargetPolicy
 
     /**
      * Covers the target's scope rules and test accounts too.
-     * A verified target is locked for its owner: changing base_url/scope would bypass the host allowlist check.
+     * Owners may edit their own targets; a new base_url still has to pass the host allowlist
+     * (saveTarget), and the address/scope of a target with scan history stays fixed there.
      */
     public function update(User $user, Target $target): bool
     {
@@ -35,9 +36,7 @@ class TargetPolicy
             return true;
         }
 
-        return $user->can('targets.create')
-            && $target->user_id === $user->id
-            && ! $target->isVerified();
+        return $user->can('targets.create') && $target->user_id === $user->id;
     }
 
     public function delete(User $user, Target $target): bool
