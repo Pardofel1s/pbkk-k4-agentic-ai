@@ -236,7 +236,7 @@ Gambar~\ref{fig:erd} menampilkan tabel yang menyimpan sesi chat dan log. Tabel l
 \texttt{chat\_logs} & Log endpoint API \texttt{POST /api/chat-ai} (tanpa tool): prompt, jawaban, model yang dipakai, dan jumlah token. \texttt{id}-nya dikembalikan sebagai \texttt{session\_id} pada respons API.\\
 \bottomrule\end{tabularx}\end{table}
 
-\gambar{erd.png}{1}{ERD lengkap aplikasi Jejaksa. Tabel \texttt{chat\_logs} dan kolom tautan sesi--target--scan (\texttt{chat\_sessions.target\_id}, \texttt{pending\_plan}, \texttt{deny\_paths}, \texttt{scans.chat\_session\_id}) digambar pada Gambar~\ref{fig:erd}\label{fig:erd-lengkap}}
+\gambar{erd.png}{1}{ERD lengkap aplikasi Jejaksa. Kolom tautan sesi--target--scan tercantum pada kotak catatan \textit{chat\_sessions \& scans}. Tabel \texttt{chat\_logs} digambar pada Gambar~\ref{fig:erd}\label{fig:erd-lengkap}}
 
 % =====================================================================
 \section{Tampilan Aplikasi}
