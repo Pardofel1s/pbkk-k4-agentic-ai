@@ -79,7 +79,12 @@ it('proposes a plan first and runs tools via StartScan only after the client app
         ->and($session->scans()->count())->toBe(1)
         ->and($session->chatMessages()->where('role', 'user')->count())->toBe(1)
         ->and($session->chatMessages()->where('role', 'assistant')->where('isi', 'like', '%Content-Security-Policy%')->exists())->toBeTrue()
-        ->and($session->chatMessages()->whereHas('toolCalls')->exists())->toBeTrue();
+        ->and($session->chatMessages()->whereHas('toolCalls')->exists())->toBeTrue()
+        ->and($session->chatMessages()->where('isi', '')->exists())->toBeFalse()
+        ->and(App\Models\ToolCall::query()->count())->toBe(1);
+
+    // The approved step ran once, in RunScan; the summary turn did not call the tool again.
+    Http::assertSentCount(3);
 });
 
 it('renders agent markdown but strips raw html from the llm', function () {

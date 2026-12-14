@@ -120,9 +120,13 @@ class AgentLoop
     }
 
     /**
-     * Execute the Client-approved plan saved in `$session->pending_plan`, reusing
-     * matching ToolCall outputs from `$context->scan` when StartScan already ran
-     * them, and ask the LLM for the final summary in Indonesian.
+     * Summarise the Client-approved plan in `$session->pending_plan` from the
+     * results of `$context->scan`. The tools already ran once in RunScan (this job
+     * is chained after it, see StartAgentTurn::approvePlan()), so no tool is called
+     * here: a step without a scan result is reported to the LLM as not run.
+     *
+     * The assistant message is only created for the final answer, so a cancelled
+     * or empty run leaves no blank chat row.
      */
     public function runApprovedPlan(ChatSession $session, ToolContext $context): ChatMessage
     {
@@ -148,7 +152,6 @@ class AgentLoop
             $messages[] = $plan['assistant_message'];
         }
 
-        $parent = $this->say($session, '');
         $scanToolCalls = $context->scan === null
             ? collect()
             : ToolCallRecord::query()
@@ -157,7 +160,7 @@ class AgentLoop
                 ->oldest('id')
                 ->get();
 
-        $usedScanToolCallIds = [];
+        $used = [];
 
         foreach ($plan['steps'] as $step) {
             if ($this->cancelled($session, $context)) {
@@ -167,63 +170,31 @@ class AgentLoop
             $callId = (string) ($step['id'] ?? 'call');
             $toolName = (string) ($step['tool_name'] ?? '');
             $arguments = is_array($step['arguments'] ?? null) ? $step['arguments'] : [];
-            $approved = (bool) ($step['approved'] ?? false);
-
-            if (! $approved) {
-                $messages[] = [
-                    'role' => 'tool',
-                    'tool_call_id' => $callId,
-                    'content' => 'Dilewati oleh pengguna saat tinjauan rencana.',
-                ];
-
-                continue;
-            }
-
             $url = (string) ($arguments['url'] ?? $step['url'] ?? $context->target->base_url);
 
-            if (($denied = $session->matchesDenyPath($url)) !== null) {
-                $messages[] = [
-                    'role' => 'tool',
-                    'tool_call_id' => $callId,
-                    'content' => "Error: URL blocked by session deny-path rule [{$denied}].",
-                ];
+            $content = match (true) {
+                ! (bool) ($step['approved'] ?? false) => 'Dilewati oleh pengguna saat tinjauan rencana.',
+                ($denied = $session->matchesDenyPath($url)) !== null => "Error: URL blocked by session deny-path rule [{$denied}].",
+                default => null,
+            };
 
-                continue;
-            }
+            if ($content === null) {
+                // Same tool and arguments first; RunScan runs each tool on the base URL, so fall back to the tool alone.
+                $unused = $scanToolCalls->reject(fn (ToolCallRecord $record): bool => in_array($record->id, $used, true))
+                    ->filter(fn (ToolCallRecord $record): bool => $record->tool?->nama === $toolName);
+                $record = $unused->first(fn (ToolCallRecord $record): bool => ($record->parameter ?? []) == $arguments) ?? $unused->first();
 
-            $reused = $scanToolCalls->first(function (ToolCallRecord $record) use ($toolName, $arguments, $usedScanToolCallIds): bool {
-                if (in_array($record->id, $usedScanToolCallIds, true)) {
-                    return false;
+                if ($record === null) {
+                    $content = 'Error: langkah ini tidak dijalankan oleh scan, jadi tidak ada hasilnya.';
+                } else {
+                    $used[] = $record->id;
+                    $content = $record->status === ToolExecutor::SUCCESS
+                        ? $this->guard->wrapUntrustedEvidence($toolName, (string) ($record->hasil['output'] ?? 'Tool selesai tanpa output.'))
+                        : 'Error: '.($record->error_msg ?: 'Tool gagal dijalankan.');
                 }
-
-                return $record->tool?->nama === $toolName
-                    && ($record->parameter ?? []) == $arguments;
-            });
-
-            if ($reused instanceof ToolCallRecord) {
-                $usedScanToolCallIds[] = $reused->id;
-                $reused->update(['chat_message_id' => $parent->id]);
-                $output = $reused->status === ToolExecutor::SUCCESS
-                    ? (string) ($reused->hasil['output'] ?? 'Tool selesai tanpa output.')
-                    : 'Error: '.($reused->error_msg ?: 'Tool gagal dijalankan.');
-
-                $messages[] = [
-                    'role' => 'tool',
-                    'tool_call_id' => $callId,
-                    'content' => str_starts_with($output, 'Error:')
-                        ? $output
-                        : $this->guard->wrapUntrustedEvidence($toolName, $output),
-                ];
-
-                continue;
             }
 
-            $call = new LlmToolCall($callId, $toolName, $arguments);
-            $messages[] = [
-                'role' => 'tool',
-                'tool_call_id' => $callId,
-                'content' => $this->runSingleCall($session, $call, $parent, $context, $deadline),
-            ];
+            $messages[] = ['role' => 'tool', 'tool_call_id' => $callId, 'content' => $content];
         }
 
         $session->update(['pending_plan' => null]);
@@ -233,7 +204,7 @@ class AgentLoop
         }
 
         if ($this->secondsLeft($deadline) < $this->requestTimeout()) {
-            return $this->say($session, "Batas waktu {$budget} detik tercapai sebelum ringkasan selesai. Hasil tool sudah tersimpan pada tab Progres & Temuan.");
+            return $this->sayWithEvidence($session, "Batas waktu {$budget} detik tercapai sebelum ringkasan selesai. Hasil tool sudah tersimpan pada tab Progres & Temuan.", $used);
         }
 
         $reply = $this->llm->chat($messages, ['tools' => false]);
@@ -242,7 +213,20 @@ class AgentLoop
             return $this->finishCancelled($session, $context);
         }
 
-        return $this->say($session, $reply->content ?: 'Rencana pemeriksaan selesai dijalankan. Lihat detail pada tab Progres dan Temuan.');
+        return $this->sayWithEvidence($session, $reply->content ?: 'Rencana pemeriksaan selesai dijalankan. Lihat detail pada tab Progres dan Temuan.', $used);
+    }
+
+    /**
+     * Save the final answer and hang the scan's tool calls it is based on off it.
+     *
+     * @param  list<int>  $toolCallIds
+     */
+    private function sayWithEvidence(ChatSession $session, string $text, array $toolCallIds): ChatMessage
+    {
+        $message = $this->say($session, $text);
+        ToolCallRecord::query()->whereKey($toolCallIds)->update(['chat_message_id' => $message->id]);
+
+        return $message;
     }
 
     /**

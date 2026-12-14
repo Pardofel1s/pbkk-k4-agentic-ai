@@ -7,6 +7,8 @@ use App\Models\Scan;
 use App\Models\ScanProfile;
 use App\Models\Target;
 use App\Models\User;
+use Closure;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -16,8 +18,11 @@ class StartScan
     /**
      * Queue a scan of a verified target with a scan profile; RunScan runs its tools.
      * A re-test ($retestOf) reuses the profile and test account of the scan it checks.
+     *
+     * $then (Scan => job) builds a job that is chained after RunScan, so it only starts
+     * once the scan has finished (e.g. the agent's summary of an approved plan).
      */
-    public function handle(User $user, Target $target, int $profileId, ?int $accountId = null, ?Scan $retestOf = null): Scan
+    public function handle(User $user, Target $target, int $profileId, ?int $accountId = null, ?Scan $retestOf = null, ?Closure $then = null): Scan
     {
         Gate::forUser($user)->authorize('create', [Scan::class, $target]);
 
@@ -43,7 +48,11 @@ class StartScan
             'progress' => 0,
         ]);
 
-        RunScan::dispatch($scan->id, $user->id);
+        if ($then === null) {
+            RunScan::dispatch($scan->id, $user->id);
+        } else {
+            Bus::chain([new RunScan($scan->id, $user->id), $then($scan)])->dispatch();
+        }
 
         return $scan;
     }
