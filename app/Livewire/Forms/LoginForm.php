@@ -38,6 +38,16 @@ class LoginForm extends Form
             ]);
         }
 
+        // Admins have their own login and session area at /admin; checked after the password so
+        // the message never reveals which emails belong to an admin.
+        if (Auth::user()->can('users.manage')) {
+            Auth::logout();
+
+            throw ValidationException::withMessages([
+                'form.email' => 'Akun Admin masuk lewat halaman /admin/login.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 
