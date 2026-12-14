@@ -35,3 +35,4 @@ Thumbs.db
 
 # NativePHP desktop build output
 /dist
+/nativephp/electron/dist
