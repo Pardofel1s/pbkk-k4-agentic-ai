@@ -19,10 +19,11 @@ class StartScan
      * Queue a scan of a verified target with a scan profile; RunScan runs its tools.
      * A re-test ($retestOf) reuses the profile and test account of the scan it checks.
      *
+     * $steps are an approved AI plan's steps (tool + arguments) for RunScan to run as given.
      * $then (Scan => job) builds a job that is chained after RunScan, so it only starts
      * once the scan has finished (e.g. the agent's summary of an approved plan).
      */
-    public function handle(User $user, Target $target, int $profileId, ?int $accountId = null, ?Scan $retestOf = null, ?Closure $then = null): Scan
+    public function handle(User $user, Target $target, int $profileId, ?int $accountId = null, ?Scan $retestOf = null, ?Closure $then = null, array $steps = []): Scan
     {
         Gate::forUser($user)->authorize('create', [Scan::class, $target]);
 
@@ -49,9 +50,9 @@ class StartScan
         ]);
 
         if ($then === null) {
-            RunScan::dispatch($scan->id, $user->id);
+            RunScan::dispatch($scan->id, $user->id, $steps);
         } else {
-            Bus::chain([new RunScan($scan->id, $user->id), $then($scan)])->dispatch();
+            Bus::chain([new RunScan($scan->id, $user->id, $steps), $then($scan)])->dispatch();
         }
 
         return $scan;

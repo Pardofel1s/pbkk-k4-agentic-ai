@@ -637,9 +637,14 @@ new #[Layout('layouts.app')] class extends Component
                             @if($scan->toolCalls->isNotEmpty())
                                 <div class="mt-3 space-y-1.5 border-t border-white/[0.06] pt-3">
                                     @foreach($scan->toolCalls as $toolCall)
-                                        <div wire:key="scan-tc-{{ $toolCall->id }}" class="flex items-center justify-between text-xs">
-                                            <span class="mono text-neutral-300">{{ $toolCall->tool?->nama ?? 'tool' }}</span>
-                                            <span class="mono text-[11px] text-neutral-500">{{ $toolCall->status }}</span>
+                                        <div wire:key="scan-tc-{{ $toolCall->id }}" class="flex items-start justify-between gap-3 text-xs">
+                                            <div class="min-w-0">
+                                                <span class="mono text-neutral-300">{{ $toolCall->tool?->nama ?? 'tool' }}</span>
+                                                @if($detail = $toolCall->ranWith())
+                                                    <p class="mono truncate text-[11px] text-neutral-500" title="{{ $detail }}">{{ $detail }}</p>
+                                                @endif
+                                            </div>
+                                            <span class="mono shrink-0 text-[11px] text-neutral-500">{{ $toolCall->status }}</span>
                                         </div>
                                     @endforeach
                                 </div>
@@ -759,6 +764,9 @@ new #[Layout('layouts.app')] class extends Component
                                                 <div class="flex min-w-0 items-center gap-2.5">
                                                     <span class="h-1.5 w-1.5 shrink-0 rounded-full {{ $toolCall->status === 'success' ? 'bg-white' : ($toolCall->status === 'failed' ? 'bg-neutral-500' : 'bg-neutral-300') }}"></span>
                                                     <span class="mono text-[12px] font-medium text-white">tool · {{ $toolCall->tool?->nama ?? '—' }}</span>
+                                                    @if($detail = $toolCall->ranWith())
+                                                        <span class="mono min-w-0 truncate text-[11px] text-neutral-500" title="{{ $detail }}">{{ $detail }}</span>
+                                                    @endif
                                                 </div>
                                                 <span class="mono text-[11px] text-neutral-500">({{ $toolCall->status }})</span>
                                             </summary>
