@@ -1,0 +1,240 @@
+\documentclass[12pt]{article}
+\author{Kelompok 4}
+\date{}
+\usepackage[a4paper,top=25mm,bottom=25mm,left=30mm,right=25mm]{geometry}
+\usepackage[bahasa]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{fancyhdr,graphicx,float,longtable,array,booktabs,ragged2e,indentfirst,titlesec,xcolor,listings,tabularx,upquote}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,shapes.multipart,fit}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\setlength{\emergencystretch}{3em}
+\graphicspath{{images/}}
+\setlength{\parindent}{2em}\setlength{\parskip}{0.45em}\justifying
+\titlespacing*{\subsection}{0pt}{1.5ex plus .5ex minus .5ex}{.8ex}
+\pagestyle{fancy}\setlength{\headheight}{15pt}\fancyhf{}\chead{Laporan Final Project PBKK 2026 -- Kelompok 4}\cfoot{\thepage}
+\definecolor{querybg}{RGB}{246,247,249}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,frame=single,rulecolor=\color{black!25},backgroundcolor=\color{querybg},xleftmargin=3pt,xrightmargin=3pt,aboveskip=10pt,belowskip=10pt,captionpos=b,language={}}
+
+% Penanda bagian yang belum diisi. Cari "TODO" sebelum dikumpulkan.
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+% \gambar{file}{lebar (0-1)}{keterangan}: kalau file belum ada di images/, tampil kotak penanda.
+\newcommand{\gambar}[3]{\begin{figure}[H]\centering\IfFileExists{images/#1}{\fbox{\includegraphics[width=#2\linewidth,height=0.78\textheight,keepaspectratio]{#1}}}{\fbox{\parbox[c][4cm][c]{0.8\linewidth}{\centering\textcolor{red}{\textit{[Gambar belum ada: images/#1]}}}}}\caption{#3}\end{figure}}
+
+\begin{document}
+\begin{titlepage}\begin{center}\vspace*{1cm}
+{\LARGE\textbf{Laporan Final Project}}\\[.3cm]
+{\Large\textbf{Pemrograman Berbasis Kerangka Kerja (PBKK) 2026}}\\[1cm]
+{\large\textbf{Jejaksa: Asisten AI Agentik untuk Pengujian Keamanan Aplikasi Web (DAST) Berbasis Laravel}}\\[1cm]
+\includegraphics[width=0.42\textwidth]{logo_its.png}\\[1cm]
+{\large\textbf{Kelompok 4}}\\[.4cm]
+\begin{tabular}{ll}
+Rhea Debora Sianturi & 5025241089\\
+Adrian Afzal Zaidana & 5025241151\\
+Kamal Zaky Adinata & 5025241153\\
+Shifa Alya Dewi & 5025241176\\
+Fathiya Nayla Husna Wibowo & 5025241204\\
+Angela Vania Sugiyono & 5025241226\\
+\end{tabular}
+\vfill{\large Departemen Informatika}\\[.2cm]
+{\large Institut Teknologi Sepuluh Nopember}\\[.5cm]
+{\large 2026}\end{center}\end{titlepage}
+\clearpage\tableofcontents\clearpage
+
+% =====================================================================
+\section{Pendahuluan}
+\subsection{Gambaran Sistem}
+Jejaksa adalah aplikasi asisten AI yang dapat memanggil \textit{tools} secara otonom untuk pengujian keamanan aplikasi web (\textit{Dynamic Application Security Testing}, DAST). Pengguna menulis instruksi dalam bahasa alami, misalnya ``cek header keamanan target ini''. \textit{Large Language Model} (LLM) kemudian memutuskan sendiri tool mana yang dijalankan, membaca hasilnya, lalu menjawab dalam bahasa Indonesia dengan menyebut bukti dari hasil tool.
+
+Aplikasi dibangun dengan Laravel 13, Livewire 3, Spatie Permission untuk RBAC, dan antrean (\textit{queue}) Laravel. Aplikasi dikemas sebagai aplikasi desktop dengan NativePHP. LLM yang dipakai adalah \texttt{qwen3:14b} melalui Ollama lokal, dengan cadangan Senopati LLM Gateway ITS. Keduanya memakai format API yang kompatibel dengan OpenAI, termasuk \textit{function calling}.
+
+\subsection{Batas Keamanan}
+Karena tool mengirim permintaan ke server sungguhan, setiap tool hanya boleh menyentuh target milik pengguna. Host target harus terdaftar di \textit{whitelist} (tabel \texttt{allowed\_hosts}) yang dikelola Admin, dan setiap URL yang diberikan LLM diperiksa lagi oleh tool sebelum permintaan dikirim.
+
+% =====================================================================
+\section{Diagram Alur Data: Prompt, Keputusan LLM, dan Pemanggilan Tool}
+Gambar~\ref{fig:alur} menunjukkan perjalanan satu prompt dari pengguna sampai jawaban akhir. Kotak abu-abu adalah data yang disimpan ke database.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[
+  node distance=5mm and 6mm, font=\footnotesize,
+  proc/.style={draw,rounded corners,fill=teal!8,align=center,text width=34mm,minimum height=9mm},
+  dec/.style={draw,diamond,aspect=2.2,fill=orange!12,align=center,inner sep=1pt,text width=22mm},
+  db/.style={draw,fill=black!8,align=center,text width=27mm,minimum height=7mm},
+  arr/.style={-{Stealth[length=2mm]},thick}]
+\node[proc] (ui) {Pengguna menulis prompt di halaman \texttt{/agent} (Livewire)};
+\node[proc,below=of ui] (start) {\texttt{StartAgentTurn}: cek izin, validasi prompt, kunci sesi};
+\node[proc,below=of start] (job) {Job \texttt{RunAgentTurn} di antrean: cek izin ulang};
+\node[proc,below=of job] (llm) {\texttt{AgentLoop} mengirim \textit{system prompt}, riwayat, dan skema tool ke LLM};
+\node[dec,below=7mm of llm] (d) {Keputusan LLM: ada \textit{tool call}?};
+\node[proc,below=8mm of d] (exec) {\texttt{ToolExecutor} menjalankan tool (validasi argumen dan cakupan target)};
+\node[proc,right=12mm of d] (ans) {Jawaban teks akhir ditampilkan ke pengguna};
+\node[db,right=8mm of start] (m1) {\texttt{chat\_messages} (role \texttt{user})};
+\node[db,right=8mm of exec] (tc) {\texttt{tool\_calls} (parameter, hasil, status)};
+\node[db,above=of ans] (m2) {\texttt{chat\_messages} (role \texttt{assistant})};
+\node[draw,dashed,align=center,text width=30mm,right=8mm of job] (prov) {Ollama lokal\\(utama)\\[2pt]Senopati ITS\\(cadangan)};
+\draw[arr] (ui) -- (start);
+\draw[arr] (start) -- (job);
+\draw[arr] (job) -- (llm);
+\draw[arr] (llm) -- (d);
+\draw[arr] (d) -- node[right]{ya} (exec);
+\draw[arr] (d) -- node[above]{tidak} (ans);
+\draw[arr] (exec.west) -- ++(-10mm,0) |- node[pos=.25,left,align=right]{hasil tool\\(role \texttt{tool})} (llm.west);
+\draw[arr,dashed] (start) -- (m1);
+\draw[arr,dashed] (exec) -- (tc);
+\draw[arr,dashed] (ans) -- (m2);
+\draw[arr,dashed,<->] (llm.east) -- (prov.south west);
+\end{tikzpicture}
+\caption{Alur data dari prompt pengguna, keputusan LLM, hingga pemanggilan tool}\label{fig:alur}
+\end{figure}
+
+\subsection{Penjelasan Setiap Langkah}
+\begin{enumerate}
+\item \textbf{Prompt masuk.} Pengguna memilih target dan menulis prompt di halaman \texttt{/agent}. Komponen Livewire memanggil \texttt{StartAgentTurn::handle()}.
+\item \textbf{Pemeriksaan awal.} \texttt{StartAgentTurn} memastikan pengguna pemilik sesi chat (izin \texttt{chat.use}) dan boleh memindai target (izin \texttt{scans.run}, lewat \texttt{ScanPolicy}). Prompt divalidasi (wajib, maksimal 4.000 karakter). Sesi dikunci dengan \textit{cache lock} sehingga prompt kedua ditolak selama giliran pertama masih berjalan. Prompt disimpan sebagai \texttt{chat\_messages} dengan \texttt{role = user}, lalu job \texttt{RunAgentTurn} dimasukkan ke antrean.
+\item \textbf{Job di latar belakang.} Worker antrean menjalankan \texttt{RunAgentTurn}, yang memeriksa izin dan status target sekali lagi karena keduanya bisa berubah selama job menunggu. Job tidak diulang otomatis (\texttt{\$tries = 1}) agar tool tidak berjalan dua kali.
+\item \textbf{Permintaan ke LLM.} \texttt{AgentLoop} menyusun pesan: \textit{system prompt} (peran asisten DAST, nama dan URL target, larangan menyentuh host lain, jawab dalam bahasa Indonesia), 20 pesan terakhir sesi, dan skema JSON semua tool yang aktif dengan \texttt{tool\_choice = auto}. \texttt{LlmClient} mengirimnya ke Ollama. Bila Ollama gagal terhubung, \textit{timeout}, atau membalas HTTP 5xx, permintaan dialihkan ke Senopati.
+\item \textbf{Keputusan LLM.} Bila balasan LLM berupa teks biasa, teks itu disimpan sebagai pesan \texttt{assistant} dan giliran selesai. Bila balasan berisi \textit{tool call}, pesan \texttt{assistant} tetap disimpan sebagai induk, lalu setiap tool call dijalankan.
+\item \textbf{Pemanggilan tool.} \texttt{ToolExecutor} mencari tool di \texttt{ToolRegistry}, memastikan tool aktif di tabel \texttt{tools}, dan mencatat baris \texttt{tool\_calls} berstatus \texttt{running}. Tool memvalidasi argumen dari LLM dan menolak URL di luar cakupan target. Hasilnya dicatat sebagai \texttt{success} atau \texttt{failed}. \texttt{ToolExecutor} tidak pernah melempar \textit{exception}: kegagalan pun dikembalikan ke LLM sebagai teks agar LLM dapat menjelaskannya.
+\item \textbf{Hasil kembali ke LLM.} Setiap hasil tool dikirim sebagai pesan \texttt{role = tool} dengan \texttt{tool\_call\_id} yang sama dengan permintaannya, lalu LLM ditanya lagi (kembali ke langkah 4).
+\item \textbf{Batas putaran.} Satu giliran dibatasi 5 langkah LLM (\texttt{LLM\_MAX\_STEPS}) dan 420 detik (\texttt{LLM\_TURN\_TIMEOUT}). LLM hanya dipanggil bila sisa waktu cukup untuk satu permintaan penuh, dan tool hanya dijalankan bila sisa waktu minimal 120 detik. Bila batas tercapai, agent menulis pesan yang meminta pengguna mempersempit permintaan.
+\end{enumerate}
+
+% =====================================================================
+\section{Parameter Input dan Output Tool}
+Semua tool mengimplementasikan \textit{interface} \texttt{App\textbackslash Tools\textbackslash Tool} dengan empat method: \texttt{name()} (nama yang dilihat LLM), \texttt{description()} (kapan tool dipakai), \texttt{parameters()} (skema JSON argumen), dan \texttt{handle(array \$arguments, ToolContext \$context): string}. \texttt{ToolContext} berisi pengguna, target, dan scan yang sedang berjalan, sehingga tool tahu batas cakupannya. Output setiap tool berupa teks yang dikirim kembali ke LLM dan disimpan di kolom \texttt{tool\_calls.hasil}.
+
+Jejaksa memiliki sembilan tool. Tiga di antaranya dijelaskan rinci di bawah ini.
+
+\subsection{\texttt{check\_security\_headers}}
+\textbf{Fungsi:} mengambil satu halaman target dengan \texttt{GET} dan melaporkan header keamanan HTTP yang ada atau tidak ada.
+
+\begin{table}[H]\centering\caption{Parameter input \texttt{check\_security\_headers}}
+\begin{tabularx}{\linewidth}{llcY}\toprule
+\textbf{Parameter} & \textbf{Tipe} & \textbf{Wajib} & \textbf{Keterangan dan validasi}\\\midrule
+\texttt{url} & string & ya & URL absolut \texttt{http}/\texttt{https}. Ditolak bila host berada di luar cakupan target.\\
+\bottomrule\end{tabularx}\end{table}
+
+\textbf{Proses:} koneksi dibatasi 5 detik dan respons 15 detik. \textit{Redirect} diikuti manual maksimal 5 kali, dan setiap lompatan diperiksa cakupannya sebelum diminta. Enam header dinilai: \path{Strict-Transport-Security}, \path{Content-Security-Policy}, \path{X-Frame-Options}, \path{X-Content-Type-Options}, \path{Referrer-Policy}, dan \path{Permissions-Policy}.
+
+\textbf{Output:} status HTTP, daftar \textit{redirect} yang diikuti, header yang ada beserta nilainya, dan header yang hilang beserta risikonya. Contoh:
+\begin{lstlisting}
+Security headers for https://app.example.test (HTTP 200):
+
+Present:
+  - X-Frame-Options: DENY
+Missing:
+  - Strict-Transport-Security (forces HTTPS (HSTS))
+  - Content-Security-Policy (limits script/content sources (XSS))
+\end{lstlisting}
+Bila gagal terhubung atau \textit{redirect} keluar cakupan, output berupa kalimat penjelasan dan permintaan tidak dikirim ke host lain.
+
+\subsection{\texttt{scan\_open\_ports}}
+\textbf{Fungsi:} memindai port TCP yang terbuka pada host target dengan \texttt{nmap} untuk memetakan layanan yang terekspos.
+
+\begin{table}[H]\centering\caption{Parameter input \texttt{scan\_open\_ports}}
+\begin{tabularx}{\linewidth}{llcY}\toprule
+\textbf{Parameter} & \textbf{Tipe} & \textbf{Wajib} & \textbf{Keterangan dan validasi}\\\midrule
+\texttt{url} & string & ya & URL absolut \texttt{http}/\texttt{https} target. Host-nya yang dipindai dan harus berada dalam cakupan target.\\
+\texttt{ports} & array of integer & tidak & Daftar port 1--65535, maksimal 50 port. Bila kosong, dipakai port umum: 21, 22, 80, 443, 3000, 3306, 5432, 6379, 8000, 8080, 8443.\\
+\bottomrule\end{tabularx}\end{table}
+
+\textbf{Proses:} \texttt{nmap -Pn -T4 -p <port> <host>} dijalankan dengan \textit{timeout} 90 detik. Perintah dikirim sebagai \textit{array} argumen, bukan string \textit{shell}, sehingga argumen dari LLM tidak dapat menyisipkan perintah (mitigasi \textit{command injection}).
+
+\textbf{Output:} daftar port terbuka beserta nama layanannya, misalnya:
+\begin{lstlisting}
+Open TCP ports on app.example.test:
+  - 80/tcp http
+  - 443/tcp https
+\end{lstlisting}
+Bila tidak ada port terbuka, output menyatakannya. Bila \texttt{nmap} tidak terpasang atau gagal, output berisi pesan galat dan kode keluarnya.
+
+\subsection{\texttt{check\_sensitive\_files}}
+\textbf{Fungsi:} memeriksa apakah berkas sensitif yang umum dapat dibaca publik pada \textit{origin} target (OWASP WSTG-CONF-04/05 dan WSTG-INFO-03).
+
+\begin{table}[H]\centering\caption{Parameter input \texttt{check\_sensitive\_files}}
+\begin{tabularx}{\linewidth}{llcY}\toprule
+\textbf{Parameter} & \textbf{Tipe} & \textbf{Wajib} & \textbf{Keterangan dan validasi}\\\midrule
+\texttt{url} & string & ya & URL absolut \texttt{http}/\texttt{https} pada target. Yang diperiksa adalah \textit{origin}-nya (skema, host, port), dan harus berada dalam cakupan target.\\
+\bottomrule\end{tabularx}\end{table}
+
+\textbf{Proses:} tujuh path diminta dengan \texttt{GET} tanpa mengikuti \textit{redirect}: \path{/.env}, \path{/.git/HEAD}, \path{/.git/config}, \path{/storage/logs/laravel.log}, \path{/phpinfo.php}, \path{/.DS_Store}, dan \path{/server-status}. Sebuah berkas baru dianggap terekspos bila respons HTTP 200 \emph{dan} isinya cocok dengan pola khas berkas itu. Pengecekan isi ini mencegah salah deteksi pada situs yang menjawab semua path dengan halaman utama.
+
+\textbf{Output:} satu baris per path, misalnya:
+\begin{lstlisting}
+Sensitive files for https://app.example.test:
+  - [exposed-sensitive-file] /.env: EXPOSED (environment file with secrets)
+  - /.git/HEAD: not exposed (HTTP 404)
+\end{lstlisting}
+
+\subsection{Pencatatan Setiap Pemanggilan}
+Ketiga tool di atas, dan tool lainnya, dicatat dengan cara yang sama oleh \texttt{ToolExecutor} di tabel \texttt{tool\_calls}: argumen dari LLM di kolom \texttt{parameter}, output di \texttt{hasil}, status \texttt{running}/\texttt{success}/\texttt{failed}, dan alasan kegagalan di \texttt{error\_msg} (misalnya argumen tidak valid atau tool dimatikan Admin).
+
+% =====================================================================
+\section{ERD Database Sesi Chat dan Log}
+Gambar~\ref{fig:erd} menampilkan tabel yang menyimpan sesi chat dan log. Tabel lengkap seluruh sistem ada pada Gambar~\ref{fig:erd-lengkap}.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\scriptsize,
+  ent/.style={font=\scriptsize\ttfamily,draw,rectangle split,rectangle split parts=2,rectangle split part fill={teal!20,white},align=left,text width=40mm,inner sep=3pt},
+  rel/.style={thick}]
+\node[ent] (users) at (0,0) {\textbf{users}\nodepart{two}\underline{id}\\name, email, password};
+\node[ent] (sess) at (6.2,0) {\textbf{chat\_sessions}\nodepart{two}\underline{id}\\user\_id (FK users)\\judul, model\_llm\\created\_at, updated\_at};
+\node[ent] (msg) at (6.2,-3.4) {\textbf{chat\_messages}\nodepart{two}\underline{id}\\chat\_session\_id (FK)\\role (user/assistant)\\isi, created\_at};
+\node[ent] (tc) at (6.2,-7.2) {\textbf{tool\_calls}\nodepart{two}\underline{id}\\chat\_message\_id (FK, null)\\tool\_id (FK tools)\\scan\_id (FK scans, null)\\loggable\_type, loggable\_id\\parameter (json), hasil (json)\\status, error\_msg};
+\node[ent] (tools) at (0,-7.2) {\textbf{tools}\nodepart{two}\underline{id}\\nama (unik), deskripsi\\status (aktif)};
+\node[ent] (logs) at (0,-3.4) {\textbf{chat\_logs}\nodepart{two}\underline{id}\\user\_id (FK users)\\prompt, ai\_response\\model\_used\\prompt\_tokens, completion\_tokens\\total\_tokens, created\_at};
+\node[ent] (scans) at (11.4,-7.2) {\textbf{scans}\nodepart{two}\underline{id}\\target\_id (FK), status\\started\_at, finished\_at};
+\node[ent] (targets) at (11.4,-3.4) {\textbf{targets}\nodepart{two}\underline{id}\\user\_id (FK), nama\\base\_url, lingkungan};
+\draw[rel] (users) -- node[above]{1 : N} (sess);
+\draw[rel] (users) -- node[left]{1 : N} (logs);
+\draw[rel] (sess) -- node[right]{1 : N} (msg);
+\draw[rel] (msg) -- node[right]{1 : N} (tc);
+\draw[rel] (tools) -- node[above]{1 : N} (tc);
+\draw[rel] (scans) -- node[above]{1 : N} (tc);
+\draw[rel] (targets) -- node[right]{1 : N} (scans);
+\draw[rel,dashed] (tc.north east) -- node[above,sloped]{loggable} (targets.south west);
+\end{tikzpicture}
+\caption{ERD tabel sesi chat dan log}\label{fig:erd}
+\end{figure}
+
+\begin{table}[H]\centering\caption{Fungsi tabel sesi chat dan log}
+\begin{tabularx}{\linewidth}{lY}\toprule
+\textbf{Tabel} & \textbf{Isi dan relasi}\\\midrule
+\texttt{chat\_sessions} & Satu percakapan milik satu pengguna, dengan judul dan model LLM yang dipakai. Terhapus bersama penggunanya (\textit{cascade}).\\
+\texttt{chat\_messages} & Pesan dalam sesi, berurutan menurut \texttt{id}: prompt pengguna (\texttt{user}) dan jawaban atau langkah agent (\texttt{assistant}). Riwayat untuk LLM diambil dari sini.\\
+\texttt{tool\_calls} & Log setiap pemanggilan tool: pesan agent yang memintanya, tool yang dipakai, argumen, hasil, status, dan galat. \texttt{chat\_message\_id} boleh kosong untuk tool yang dijalankan scan otomatis tanpa chat. Kolom polimorfik \texttt{loggable} menunjuk target yang diuji.\\
+\texttt{tools} & Katalog tool. \texttt{nama} sama dengan \texttt{Tool::name()}. Admin dapat mematikan tool lewat kolom \texttt{status}, dan tool yang tercatat di \texttt{tool\_calls} tidak bisa dihapus (\textit{restrict}).\\
+\texttt{chat\_logs} & Log endpoint API \texttt{POST /api/chat-ai} (tanpa tool): prompt, jawaban, model yang dipakai, dan jumlah token. \texttt{id}-nya dikembalikan sebagai \texttt{session\_id} pada respons API.\\
+\bottomrule\end{tabularx}\end{table}
+
+\gambar{erd.png}{1}{ERD lengkap aplikasi Jejaksa (tabel \texttt{chat\_logs} digambar terpisah pada Gambar~\ref{fig:erd})\label{fig:erd-lengkap}}
+
+% =====================================================================
+\section{Pembagian Tugas Anggota Kelompok}
+\begin{table}[H]\centering\caption{Anggota Kelompok 4 dan area tanggung jawab}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{38mm}lY}\toprule
+\textbf{Nama (GitHub)} & \textbf{NRP} & \textbf{Peran dan tanggung jawab}\\\midrule
+Rhea Debora Sianturi & 5025241089 & \textbf{Studi kasus}: menyusun studi kasus pengujian keamanan aplikasi web (DAST) yang menjadi dasar rancangan Jejaksa.\\
+Adrian Afzal Zaidana (@build-zaidana) & 5025241151 & \textbf{BE-2: LLM, tool, dan antrean} (\texttt{app/Services/}, \texttt{app/Tools/}, \texttt{app/Jobs/}): \texttt{LlmClient} dengan cadangan Ollama/Senopati, \texttt{AgentLoop}, \texttt{ToolExecutor}, tool DAST, dan persetujuan rencana AI.\\
+Kamal Zaky Adinata (@Pardofel1s) & 5025241153 & \textbf{BE-1: data, autentikasi, RBAC, dan HTTP} (\texttt{database/}, \texttt{app/Models/}, \texttt{app/Http/}, \texttt{routes/}): migrasi dan ERD, role dan permission Spatie, whitelist host, API chat, mesin scan, dan tool OWASP WSTG.\\
+Shifa Alya Dewi & 5025241176 & \textbf{Portal Admin}: Filament 4 dengan katalog tool, whitelist host, dan dashboard statistik, serta dokumentasi cadangan LLM dan \textit{streaming}.\\
+Fathiya Nayla Husna Wibowo (@artificialangel) & 5025241204 & \textbf{Alur Client}: target langsung dapat dipindai tanpa verifikasi dengan pengecekan whitelist host, uji ulang yang hanya menutup temuan bila tool pemeriksanya berhasil, sertifikat otomatis saat uji ulang bersih, dan penyesuaian izin RBAC Admin.\\
+Angela Vania Sugiyono (@shzirley) & 5025241226 & \textbf{FE: antarmuka dan \textit{packaging}} (\texttt{resources/}, \texttt{app/Livewire/}): halaman landing dan workspace Jejaksa, halaman \texttt{/agent}, serta aplikasi desktop NativePHP (.exe).\\
+\bottomrule\end{tabularx}\end{table}
+
+Tes otomatis (\texttt{tests/}), CI (\texttt{.github/}), dan README menjadi tanggung jawab bersama. Setiap anggota menulis tes untuk areanya sendiri.
+
+% =====================================================================
+\section{Lampiran}
+\begin{itemize}
+\item Repositori GitHub: \url{https://github.com/Pardofel1s/pbkk-k4-agentic-ai}
+\item Cara menjalankan aplikasi dan konfigurasi LLM tercantum di \texttt{README.md}.
+\item Dokumentasi API chat: \path{docs/api-chat-ai.md}. Rancangan RBAC: \path{docs/rbac.md}.
+\end{itemize}
+
+\end{document}
