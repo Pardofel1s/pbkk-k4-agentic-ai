@@ -51,12 +51,15 @@ test('every workspace page renders real data for each role without demo placehol
     $pages = ['dashboard', 'targets', "targets/{$target->id}", 'scans', "scans/{$scan->id}", 'findings', "findings/{$finding->id}",
         'reports', "reports/{$report->id}", 'certificates', 'vulnerability-types', 'users', 'settings', 'profile'];
 
-    foreach ([[$admin, [...$pages, 'targets/create', 'scan-profiles', 'tools', "executions/{$scan->id}"]],
-        [$client, [...$pages, 'targets/create', 'scan-profiles', 'tools', "executions/{$scan->id}", 'agent']]] as [$user, $paths]) {
-        $this->actingAs($user);
-        foreach ($paths as $path) {
-            $this->get('/'.$path)->assertOk()->assertDontSee('Mode demo')->assertDontSee('simulasi')->assertDontSee('CONTOH');
-        }
+    $this->actingAs($client);
+    foreach ([...$pages, 'targets/create', 'scan-profiles', 'tools', "executions/{$scan->id}", 'agent'] as $path) {
+        $this->get('/'.$path)->assertOk()->assertDontSee('Mode demo')->assertDontSee('simulasi')->assertDontSee('CONTOH');
+    }
+
+    // The Client area is not the admin's: every page sends the admin to the admin portal.
+    $this->actingAs($admin);
+    foreach ([...$pages, 'targets/create', 'scan-profiles', 'tools', "executions/{$scan->id}", 'agent'] as $path) {
+        $this->get('/'.$path)->assertRedirect('/admin');
     }
 
     $this->actingAs($client)->get('/targets/'.$target->id)->assertSee($target->base_url);
@@ -90,7 +93,7 @@ test('/chat now points to the live agent', function () {
 test('admin cannot open the scan wizard or start an agent session', function () {
     $this->actingAs(User::query()->firstWhere('email', config('auth.admin.email')));
 
-    $this->get('/scans/create')->assertForbidden();
+    $this->get('/scans/create')->assertRedirect('/admin');
     Volt::test('agent.chat')->call('startSession')->assertForbidden();
 });
 
@@ -270,7 +273,7 @@ test('reports get new versions and download as the stored html snapshot', functi
 });
 
 test('admins issue certificates only for clean re-tests', function () {
-    ['scan' => $scan] = workspaceFixture();
+    ['scan' => $scan, 'client' => $owner] = workspaceFixture();
     $retest = Scan::factory()->for($scan->target)->for($scan->scanProfile)->create(['status' => Scan::COMPLETED, 'retest_of_id' => $scan->id]);
     $dirty = Scan::factory()->for($scan->target)->for($scan->scanProfile)->create(['status' => Scan::COMPLETED, 'retest_of_id' => $scan->id]);
     Finding::factory()->for($dirty)->create(['status' => Finding::OPEN]);
@@ -279,7 +282,7 @@ test('admins issue certificates only for clean re-tests', function () {
     Volt::test('pages.workspace', ['area' => 'certificates'])->call('issueCertificate', $dirty->id)->assertHasErrors('scan');
     Volt::test('pages.workspace', ['area' => 'certificates'])->call('issueCertificate', $retest->id)->assertHasNoErrors();
     expect($retest->certificate()->exists())->toBeTrue();
-    $this->get('/certificates')->assertSee($retest->certificate->nomor);
+    $this->actingAs($owner)->get('/certificates')->assertSee($retest->certificate->nomor);
 
     $this->actingAs(workspaceUser('client'));
     Volt::test('pages.workspace', ['area' => 'certificates'])->call('issueCertificate', $dirty->id)->assertForbidden();

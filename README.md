@@ -319,7 +319,7 @@ Hasilnya berupa temuan (`findings`), laporan (`reports`), dan sertifikat setelah
    | `composer test` | Semua test; membutuhkan build frontend untuk tes tampilan |
    | `vendor/bin/pint` | Rapikan kode ke PSR-12 |
 
-**Portal Admin.** Buka `/admin/login` dan masuk dengan akun Admin. Isinya dashboard angka gabungan (pengguna, target, scan, temuan terbuka, scan per hari, temuan per tingkat bahaya, pemakaian dan kegagalan tool), katalog tool (nyala/mati), dan whitelist host. Akses memakai izin `users.manage`, jadi Client ditolak (403). Di aplikasi desktop tidak ada address bar: pakai menu **Jejaksa → Masuk Admin**. Setelah `composer install` atau update Filament, jalankan `php artisan filament:upgrade` bila aset Filament belum muncul.
+**Portal Admin.** Buka `/admin/login` dan masuk dengan akun Admin. Isinya dashboard angka gabungan (pengguna, target, scan, temuan terbuka, scan per hari, temuan per tingkat bahaya, pemakaian dan kegagalan tool), katalog tool (nyala/mati), whitelist host, dan daftar pengguna (lihat dan hapus akun). Akses memakai izin `users.manage`, jadi Client ditolak (403). Login Admin dan Client terpisah: akun Admin ditolak di `/login`, dan Admin yang membuka halaman Client diarahkan ke `/admin`. Di aplikasi desktop tidak ada address bar: pakai menu **Jejaksa → Masuk Admin**. Setelah `composer install` atau update Filament, jalankan `php artisan filament:upgrade` bila aset Filament belum muncul.
 
 **Scan dan agent berjalan di queue.** Kalau tidak memakai `composer run dev`, jalankan dua terminal: `php artisan serve` dan `php artisan queue:work`. Tanpa worker, scan tertahan di status *Antrean* dan agent tidak pernah menjawab.
 

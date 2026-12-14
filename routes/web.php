@@ -6,7 +6,7 @@ use Livewire\Volt\Volt;
 
 Route::view('/', 'welcome')->name('home');
 
-Route::middleware(['auth', 'verified'])->group(function (): void {
+Route::middleware(['auth', 'verified', 'client.area'])->group(function (): void {
     Volt::route('dashboard', 'pages.workspace')->defaults('area', 'dashboard')->name('dashboard');
     Volt::route('targets/create', 'pages.workspace')->defaults('area', 'target-create')->name('targets.create');
     Volt::route('scans/create', 'pages.workspace')->defaults('area', 'scan-create')->name('scans.create');
@@ -27,7 +27,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 });
 
 Route::view('profile', 'profile')
-    ->middleware(['auth'])
+    ->middleware(['auth', 'client.area'])
     ->name('profile');
 
 // Authorization pattern for every route: auth + can:<ability>,<route model> (policies in app/Policies).

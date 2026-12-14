@@ -15,7 +15,6 @@ use App\Models\ScanProfile;
 use App\Models\Target;
 use App\Models\TargetScopeRule;
 use App\Models\Tool;
-use App\Models\User;
 use App\Models\VulnerabilityType;
 use App\Services\Scan\TargetHostCheck;
 use App\Tools\ToolRegistry;
@@ -161,7 +160,6 @@ new #[Layout('layouts.app')] class extends Component {
                 ->when($this->search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('nama', 'like', "%{$this->search}%")
                     ->orWhere('kode_cwe', 'like', "%{$this->search}%")->orWhere('kategori_owasp', 'like', "%{$this->search}%")))
                 ->orderBy('kategori_owasp')->get()],
-            'users' => ['users' => auth()->user()->can('users.manage') ? User::query()->with('roles')->orderBy('name')->get() : collect()],
             default => [],
         }];
     }
@@ -552,14 +550,6 @@ new #[Layout('layouts.app')] class extends Component {
         $allowedHost = AllowedHost::query()->findOrFail($id);
         $allowedHost->update(['is_active' => $active]);
         $this->notice = "Host {$allowedHost->host} ".($active ? 'diaktifkan.' : 'dinonaktifkan.');
-    }
-
-    public function deleteUser(int $id): void
-    {
-        $user = User::query()->findOrFail($id);
-        Gate::authorize('delete', $user);
-        $user->delete();
-        $this->notice = "Pengguna {$user->email} dihapus.";
     }
 }; ?>
 

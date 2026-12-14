@@ -6,7 +6,16 @@ use Database\Seeders\RolesAndAdminSeeder;
 use Livewire\Volt\Volt;
 
 it('lets an admin add, disable and re-enable an exact host', function () {
-    $this->actingAs(User::factory()->create()->assignRole('admin'));
+    $admin = User::factory()->create()->assignRole('admin');
+    $client = User::factory()->create()->assignRole('client');
+    // Clients see the active hosts on /settings; admins are kept out of the Client area.
+    $settingsAsClient = function () use ($admin, $client) {
+        $response = $this->actingAs($client)->get('/settings')->assertOk();
+        $this->actingAs($admin);
+
+        return $response;
+    };
+    $this->actingAs($admin);
 
     $tools = Volt::test('pages.workspace', ['area' => 'tools'])
         ->set('newAllowedHost', '  APP.EXAMPLE.TEST  ')
@@ -18,10 +27,10 @@ it('lets an admin add, disable and re-enable an exact host', function () {
     expect($host->host)->toBe('app.example.test')
         ->and($host->is_active)->toBeTrue();
 
-    $this->get('/settings')->assertOk()->assertSee($host->host);
+    $settingsAsClient()->assertSee($host->host);
     $tools->call('setAllowedHostStatus', $host->id, false)->assertHasNoErrors();
     expect($host->refresh()->is_active)->toBeFalse();
-    $this->get('/settings')->assertOk()->assertDontSee($host->host);
+    $settingsAsClient()->assertDontSee($host->host);
 
     $tools->call('setAllowedHostStatus', $host->id, true)->assertHasNoErrors();
     expect($host->refresh()->is_active)->toBeTrue();
