@@ -22,7 +22,6 @@
                     <tr>
                         <th>Target</th>
                         <th>Lingkungan</th>
-                        <th>Verifikasi</th>
                         <th>Akun uji</th>
                         <th><span class="sr-only">Buka</span></th>
                     </tr>
@@ -37,13 +36,12 @@
                                 </a>
                             </td>
                             <td class="muted text-xs uppercase">{{ $target->lingkungan }}</td>
-                            <td><x-jejaksa.badge :value="$target->status_verifikasi" /></td>
                             <td class="text-xs muted">{{ $target->target_test_accounts_count }} akun</td>
                             <td><a class="icon-btn" href="{{ route('targets.show', $target) }}" aria-label="Buka {{ $target->nama }}" wire:navigate><x-jejaksa.icon name="chevron" size="16" /></a></td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5">
+                            <td colspan="4">
                                 <div class="empty">
                                     <h3>Target tidak ditemukan</h3>
                                     <p>Ubah kata kunci{{ auth()->user()->can('targets.create') ? ' atau daftarkan target baru' : '' }}.</p>
@@ -65,18 +63,10 @@
         <div>
             <div class="flex flex-wrap items-center gap-3">
                 <h1 class="page-title">{{ $item->nama }}</h1>
-                <x-jejaksa.badge :value="$item->status_verifikasi" />
             </div>
             <p class="page-description mono">{{ $item->base_url }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            @can('verify', $item)
-                @foreach([App\Models\Target::VERIFIED => 'Verifikasi', App\Models\Target::REJECTED => 'Tolak', App\Models\Target::PENDING => 'Kembalikan ke pending'] as $status => $label)
-                    @if($item->status_verifikasi !== $status)
-                        <button type="button" class="{{ $status === App\Models\Target::VERIFIED ? 'btn-primary' : 'btn-secondary' }}" wire:click="verifyTarget('{{ $status }}')" wire:loading.attr="disabled">{{ $label }}</button>
-                    @endif
-                @endforeach
-            @endcan
             @can('create', [App\Models\Scan::class, $item])
                 <a href="{{ route('scans.create', ['target' => $item->id]) }}" class="btn-primary" wire:navigate><x-jejaksa.icon name="scan" size="16" />Siapkan scan</a>
             @endcan
@@ -101,14 +91,14 @@
                 </section>
                 <div class="panel p-6">
                     <x-jejaksa.icon name="shield" class="text-teal-300" size="28" />
-                    <h2 class="mt-4 font-semibold">{{ $item->isVerified() ? 'Siap diuji' : 'Belum bisa diuji' }}</h2>
+                    <h2 class="mt-4 font-semibold">{{ $item->isVerified() && $hostReason === null ? 'Siap diuji' : 'Belum bisa diuji' }}</h2>
                     <p class="mt-3 text-sm leading-7 muted">
-                        @if($item->isVerified())
-                            Admin sudah memverifikasi izin pengujian. Tool hanya mengirim request ke host target dan domain dalam scope.
-                        @elseif($item->status_verifikasi === App\Models\Target::REJECTED)
-                            Admin menolak target ini. Perbaiki data target lalu minta verifikasi ulang.
+                        @if(! $item->isVerified())
+                            Target ini ditolak pada alur verifikasi lama, jadi belum bisa dipindai.
+                        @elseif($hostReason === null)
+                            Host target ada di whitelist. Tool hanya mengirim request ke host target dan domain dalam scope.
                         @else
-                            Menunggu admin memverifikasi bahwa target ini boleh diuji. Scan dan agent AI belum bisa dijalankan.
+                            {{ $hostReason }} Scan dan agent AI ditolak sampai host ini aktif di whitelist.
                         @endif
                     </p>
                     <button type="button" wire:click="$set('tab', 'scope')" class="btn-secondary mt-5">Tinjau scope</button>
@@ -123,7 +113,7 @@
                     </div>
                 @endcan
             @else
-                <div class="info-box">Target yang sudah terverifikasi dikunci agar scope tidak berubah setelah izin diberikan. Hubungi admin untuk mengubahnya.</div>
+                <div class="info-box">Hanya pemilik target yang bisa mengubah atau menghapus target ini.</div>
             @endif
         @elseif($tab === 'accounts')
             <div class="grid gap-6 lg:grid-cols-2">

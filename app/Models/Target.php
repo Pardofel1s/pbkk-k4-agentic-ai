@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-// status_verifikasi is deliberately not fillable: only CreateTarget / VerifyTarget set it.
+// status_verifikasi is deliberately not fillable: only CreateTarget sets it (always verified).
 #[Fillable(['nama', 'base_url', 'lingkungan'])]
 class Target extends Model
 {

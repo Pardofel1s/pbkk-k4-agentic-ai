@@ -23,7 +23,7 @@ class TargetFactory extends Factory
             'nama' => fake()->company(),
             'base_url' => 'https://staging.'.fake()->domainName(),
             'lingkungan' => fake()->randomElement(['staging', 'uat']),
-            'status_verifikasi' => fake()->randomElement(['pending', 'verified', 'rejected']),
+            'status_verifikasi' => Target::VERIFIED,
         ];
     }
 }

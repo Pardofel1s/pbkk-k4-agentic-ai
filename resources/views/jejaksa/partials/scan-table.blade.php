@@ -27,7 +27,7 @@
                         <div class="empty">
                             <x-jejaksa.icon name="scan" class="mx-auto muted" size="30" />
                             <h3>Belum ada pemindaian</h3>
-                            <p>Pemindaian memerlukan target yang sudah terverifikasi.</p>
+                            <p>Pemindaian memerlukan target dengan host yang ada di whitelist.</p>
                             @can('scans.run')
                                 <a class="btn-primary" href="{{ route('scans.create') }}" wire:navigate>Siapkan scan</a>
                             @endcan

@@ -1,7 +1,7 @@
 <div class="page-head">
     <div>
         <h1 class="page-title">Sertifikat</h1>
-        <p class="page-description">"Sertifikat Lulus Uji Penetrasi" untuk re-test yang tidak lagi menyisakan temuan terbuka.</p>
+        <p class="page-description">"Sertifikat Lulus Uji Penetrasi" terbit otomatis untuk re-test yang tidak lagi menyisakan temuan terbuka.</p>
     </div>
 </div>
 <div class="grid gap-6 xl:grid-cols-[380px_1fr]">
@@ -9,8 +9,9 @@
         <h2 class="font-semibold">Syarat penerbitan</h2>
         <ul class="mt-5 space-y-4 text-sm">
             <li class="flex gap-3"><x-jejaksa.icon name="check" class="shrink-0 text-teal-300" size="18" />Scan adalah re-test dan sudah selesai.</li>
+            <li class="flex gap-3"><x-jejaksa.icon name="check" class="shrink-0 text-teal-300" size="18" />Semua tool pada profil scan berhasil dijalankan.</li>
             <li class="flex gap-3"><x-jejaksa.icon name="check" class="shrink-0 text-teal-300" size="18" />Tidak ada temuan berstatus terbuka atau terkonfirmasi.</li>
-            <li class="flex gap-3"><x-jejaksa.icon name="lock" class="shrink-0 text-teal-300" size="18" />Diterbitkan oleh admin, satu sertifikat per scan.</li>
+            <li class="flex gap-3"><x-jejaksa.icon name="lock" class="shrink-0 text-teal-300" size="18" />Terbit otomatis saat re-test selesai, satu sertifikat per scan.</li>
         </ul>
         <h3 class="mb-3 mt-8 text-xs muted">RE-TEST SELESAI TANPA SERTIFIKAT</h3>
         @forelse($candidates as $scan)
@@ -45,7 +46,7 @@
                 </div>
             </section>
         @empty
-            <div class="panel"><div class="empty"><x-jejaksa.icon name="award" class="mx-auto muted" size="30" /><h3>Belum ada sertifikat</h3><p>Perbaiki temuan, jalankan re-test, lalu admin menerbitkan sertifikat.</p></div></div>
+            <div class="panel"><div class="empty"><x-jejaksa.icon name="award" class="mx-auto muted" size="30" /><h3>Belum ada sertifikat</h3><p>Perbaiki temuan lalu jalankan re-test. Sertifikat terbit otomatis kalau semua tool berhasil dan tidak ada temuan terbuka.</p></div></div>
         @endforelse
     </div>
 </div>

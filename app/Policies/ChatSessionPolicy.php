@@ -8,11 +8,11 @@ use App\Models\User;
 class ChatSessionPolicy
 {
     /**
-     * Admins may audit any session (read-only); otherwise owner only.
+     * Only the owner may read a session. Admins cannot read client chats.
      */
     public function view(User $user, ChatSession $chatSession): bool
     {
-        return $chatSession->user_id === $user->id || $user->can('chat.view-any');
+        return $chatSession->user_id === $user->id;
     }
 
     public function create(User $user): bool
