@@ -165,7 +165,7 @@ Content-Security-Policy: [tidak ditemukan]</pre>
             <aside class="scope-note" data-reveal="fade" aria-label="Batas penggunaan">
                 <x-jejaksa.icon name="shield" size="26" class="mt-1 text-teal-300" />
                 <h2>Pengujian tetap dalam kendali Anda.</h2>
-                <p>Hanya target yang diverifikasi admin yang bisa diuji, dan setiap tool menolak request di luar scope. Tinjau hasilnya secara manual sebelum mengambil keputusan.</p>
+                <p>Hanya host yang ada di whitelist yang bisa diuji, AI baru menjalankan tool setelah rencananya Anda setujui, dan setiap tool menolak request di luar scope. Tinjau hasilnya secara manual sebelum mengambil keputusan.</p>
             </aside>
 
             <section id="faq" class="landing-section">
@@ -173,7 +173,7 @@ Content-Security-Policy: [tidak ditemukan]</pre>
                     <div data-reveal="rise"><p class="section-label">Ada pertanyaan?</p><h2 class="section-heading">Sebelum mulai.</h2><p class="section-copy">Beberapa hal tentang cara kerja dan batas penggunaan Jejaksa.</p></div>
                     <div data-reveal="fade">
                         @foreach([
-                            ['Bagaimana alurnya?', 'Klien mendaftarkan target, admin memverifikasi izin pengujian, lalu pemilik target bisa menjalankan pemindaian. Temuan, laporan, dan sertifikat bisa dipantau dan dikomentari klien.'],
+                            ['Bagaimana alurnya?', 'Klien mendaftarkan target yang host-nya ada di whitelist, lalu langsung menjalankan pemindaian atau meminta AI menyusun rencana pengujian. Temuan, laporan, dan sertifikat bisa dipantau dan dikomentari klien.'],
                             ['Apakah semua jenis kerentanan didukung?', 'Belum. Saat ini Jejaksa memeriksa header keamanan, atribut cookie, token CSRF, reflected XSS, dan port terbuka. Celah logika bisnis tetap butuh pengujian manual.'],
                             ['Target seperti apa yang boleh diuji?', 'Gunakan web milik Anda atau target yang Anda memiliki izin untuk menguji. Tetapkan scope dan pengecualiannya terlebih dahulu.'],
                             ['Apakah hasilnya menjamin aplikasi aman?', 'Hasil hanya berlaku pada scope dan waktu pengujian, serta tetap perlu ditinjau. Laporan dan sertifikat bukan jaminan bebas kerentanan.'],

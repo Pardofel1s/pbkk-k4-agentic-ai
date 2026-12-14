@@ -176,7 +176,7 @@ new #[Layout('layouts.app')] class extends Component
 
         if ($effectiveTargetId <= 0) {
             throw ValidationException::withMessages([
-                'targetId' => 'Belum ada target terverifikasi milik Anda. Tambahkan target terlebih dahulu di halaman Target.',
+                'targetId' => 'Belum ada target milik Anda. Tambahkan target terlebih dahulu di halaman Target.',
             ]);
         }
 
@@ -184,7 +184,7 @@ new #[Layout('layouts.app')] class extends Component
 
         if ($target === null) {
             throw ValidationException::withMessages([
-                'targetId' => 'Target yang dipilih tidak ditemukan. Tambahkan atau pilih target terverifikasi milik Anda.',
+                'targetId' => 'Target yang dipilih tidak ditemukan. Tambahkan atau pilih target milik Anda.',
             ]);
         }
 
@@ -558,7 +558,7 @@ new #[Layout('layouts.app')] class extends Component
 
                     @if($targets->isEmpty())
                         <div role="status" class="mt-6 max-w-lg rounded-xl border border-white/[0.1] bg-white/[0.03] p-4">
-                            <p class="text-sm font-medium text-white">Belum ada target terverifikasi untuk dipindai</p>
+                            <p class="text-sm font-medium text-white">Belum ada target untuk dipindai</p>
                             <p class="mt-1 text-xs leading-relaxed text-neutral-400">Tambahkan target milik Anda terlebih dahulu agar AI dapat mengusulkan rencana pengujian dan menjalankan scan.</p>
                             <a href="{{ route('targets.index') }}" wire:navigate class="btn-primary mt-3 inline-flex text-xs">
                                 <x-jejaksa.icon name="target" size="14" />Kelola Target
@@ -734,7 +734,7 @@ new #[Layout('layouts.app')] class extends Component
                 <div class="ai-stream-inner space-y-7">
                     @if($targets->isEmpty() && $session->target === null)
                         <div role="status" class="rounded-xl border border-white/[0.1] bg-white/[0.03] p-4">
-                            <p class="text-sm font-medium text-white">Belum ada target terverifikasi</p>
+                            <p class="text-sm font-medium text-white">Belum ada target</p>
                             <p class="mt-1 text-xs leading-relaxed text-neutral-400">Anda perlu menambahkan target yang diizinkan terlebih dahulu sebelum dapat menjalankan pengujian AI.</p>
                             <a href="{{ route('targets.index') }}" wire:navigate class="btn-secondary mt-3 inline-flex text-xs">
                                 <x-jejaksa.icon name="target" size="13" />Buka halaman Target
