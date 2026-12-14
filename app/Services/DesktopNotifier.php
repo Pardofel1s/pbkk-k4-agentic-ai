@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Str;
 use Native\Desktop\Facades\Notification;
 use Throwable;
 
@@ -14,7 +15,10 @@ class DesktopNotifier
         }
 
         try {
-            Notification::title($title)->message($message)->show();
+            Notification::title($title)
+                ->message($message)
+                ->reference((string) Str::uuid())
+                ->show();
         } catch (Throwable) {
             // A desktop notification is optional and must not fail a completed job.
         }

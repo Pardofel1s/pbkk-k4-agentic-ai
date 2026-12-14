@@ -13,6 +13,7 @@ use App\Services\DesktopNotifier;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Native\Desktop\Events\Menu\MenuItemClicked;
 use Native\Desktop\Facades\Notification;
 
@@ -87,6 +88,7 @@ function expectDesktopNotification(string $message, bool $fails = false): void
     ]);
     Notification::shouldReceive('title')->once()->with('Jejaksa')->andReturnSelf();
     Notification::shouldReceive('message')->once()->with($message)->andReturnSelf();
+    Notification::shouldReceive('reference')->once()->with(Mockery::on(Str::isUuid(...)))->andReturnSelf();
 
     $show = Notification::shouldReceive('show')->once();
     if ($fails) {
@@ -114,6 +116,30 @@ it('sends a desktop notification and tolerates a delivery error', function (bool
 
     app(DesktopNotifier::class)->notify('Jejaksa', 'Pekerjaan selesai.');
 })->with(['delivered' => false, 'delivery fails' => true]);
+
+it('uses different references for successive notifications in the same process', function () {
+    config([
+        'nativephp-internal.running' => true,
+        'nativephp-internal.api_url' => 'http://desktop.test',
+    ]);
+    Http::preventStrayRequests();
+    Http::fake([
+        'http://desktop.test/notification' => fn (Request $request) => Http::response([
+            'reference' => $request['reference'] ?? 'bridge-reference',
+        ]),
+    ]);
+
+    $notifier = app(DesktopNotifier::class);
+    $notifier->notify('Jejaksa', 'Pekerjaan pertama selesai.');
+    $notifier->notify('Jejaksa', 'Pekerjaan kedua selesai.');
+
+    [$first, $second] = Http::recorded()->map(fn (array $pair) => $pair[0]['reference'])->all();
+
+    Http::assertSentCount(2);
+    expect(Str::isUuid($first))->toBeTrue()
+        ->and(Str::isUuid($second))->toBeTrue()
+        ->and($second)->not->toBe($first);
+});
 
 it('keeps a finished scan complete regardless of notification delivery', function (bool $fails) {
     Http::preventStrayRequests();
