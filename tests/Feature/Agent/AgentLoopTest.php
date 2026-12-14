@@ -374,23 +374,74 @@ it('runs nothing when the scan was cancelled while the approved plan waited in t
     Http::assertNothingSent();
 });
 
-it('stops between plan steps and asks no AI summary once the scan is cancelled mid-run', function () {
+/**
+ * Log a finished tool call of the scan, as RunScan does.
+ */
+function scanToolResult(Scan $scan, Target $target, string $output): ToolCallRecord
+{
+    $tool = ToolRecord::query()->firstOrCreate(['nama' => 'check_security_headers'], ['deskripsi' => 'x', 'status' => true]);
+
+    return ToolCallRecord::query()->create([
+        'scan_id' => $scan->id, 'tool_id' => $tool->id, 'loggable_type' => $target->getMorphClass(), 'loggable_id' => $target->id,
+        'parameter' => ['url' => $target->base_url], 'hasil' => ['output' => $output], 'status' => 'success',
+    ]);
+}
+
+it('summarises the approved plan from the scan results without calling any tool again', function () {
     $scan = approvedPlanScan($this->session, $this->target);
+    $first = scanToolResult($scan, $this->target, 'Missing: Content-Security-Policy');
+    $second = scanToolResult($scan, $this->target, 'Missing: Strict-Transport-Security');
+    Scan::query()->whereKey($scan->id)->update(['status' => Scan::COMPLETED]);
     Http::fake([
-        'example.test/call_a' => function () use ($scan) {
+        'llm.test/*' => Http::response(llmTextReply('CSP dan HSTS tidak dikirim.')),
+        'example.test*' => Http::response('should never run'),
+    ]);
+
+    $reply = $this->loop->runApprovedPlan($this->session->fresh(), new ToolContext($this->client, $this->target, $scan->fresh()));
+
+    expect($reply->isi)->toBe('CSP dan HSTS tidak dikirim.')
+        ->and(ToolCallRecord::query()->count())->toBe(2)
+        ->and($first->fresh()->chat_message_id)->toBe($reply->id)
+        ->and($second->fresh()->chat_message_id)->toBe($reply->id)
+        ->and($this->session->chatMessages()->where('isi', '')->exists())->toBeFalse()
+        ->and($this->session->fresh()->hasPendingPlan())->toBeFalse();
+    expect(sentToolMessage('call_a')['content'])->toContain('Content-Security-Policy')
+        ->and(sentToolMessage('call_b')['content'])->toContain('Strict-Transport-Security');
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'example.test'));
+});
+
+it('reports steps without a scan result as not run, and still calls no tool', function () {
+    $scan = approvedPlanScan($this->session, $this->target);
+    Scan::query()->whereKey($scan->id)->update(['status' => Scan::FAILED]);
+    Http::fake([
+        'llm.test/*' => Http::response(llmTextReply('Scan gagal, belum ada bukti.')),
+        'example.test*' => Http::response('should never run'),
+    ]);
+
+    $reply = $this->loop->runApprovedPlan($this->session->fresh(), new ToolContext($this->client, $this->target, $scan->fresh()));
+
+    expect($reply->isi)->toBe('Scan gagal, belum ada bukti.')
+        ->and(ToolCallRecord::query()->count())->toBe(0)
+        ->and($this->session->chatMessages()->where('isi', '')->exists())->toBeFalse()
+        ->and(sentToolMessage('call_a')['content'])->toContain('tidak dijalankan oleh scan');
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'example.test'));
+});
+
+it('saves no summary and no blank message when the scan is cancelled while the AI summarises', function () {
+    $scan = approvedPlanScan($this->session, $this->target);
+    scanToolResult($scan, $this->target, 'Missing: Content-Security-Policy');
+    Http::fake([
+        'llm.test/*' => function () use ($scan) {
             Scan::query()->whereKey($scan->id)->update(['status' => Scan::CANCELLED]);
 
-            return Http::response('ok');
+            return Http::response(llmTextReply('ringkasan yang tidak boleh tersimpan'));
         },
-        'example.test/*' => Http::response('should never run'),
-        'llm.test/*' => Http::response(llmTextReply('ringkasan yang tidak boleh tersimpan')),
     ]);
 
     $reply = $this->loop->runApprovedPlan($this->session->fresh(), new ToolContext($this->client, $this->target, $scan));
 
     expect($reply->isi)->toContain('dibatalkan')
-        ->and(ToolCallRecord::query()->count())->toBe(1)
         ->and($this->session->chatMessages()->where('isi', 'like', '%ringkasan%')->exists())->toBeFalse()
+        ->and($this->session->chatMessages()->where('isi', '')->exists())->toBeFalse()
         ->and($scan->fresh()->status)->toBe(Scan::CANCELLED);
-    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'call_b') || str_contains($request->url(), 'llm.test'));
 });
