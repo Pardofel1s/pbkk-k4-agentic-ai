@@ -80,9 +80,9 @@ comments: id, user_id (FK cascade), commentable_type, commentable_id, isi (text)
 - `RolesAndAdminSeeder` menyiapkan role, permission, 1 admin, mengubah target lama berstatus `pending` menjadi `verified`, dan memanggil `AllowedHostSeeder`. Seeder host mengimpor nilai awal `LLM_TOOL_ALLOWED_HOSTS` melalui `firstOrCreate`, sehingga host yang sudah dinonaktifkan tetap nonaktif.
 - Seeder tersebut memindahkan akun role Analyst lama ke Client dan menghapus role lama. Seeder yang sama juga menyiapkan profil bawaan.
 - `DatabaseSeeder` — memanggil `RolesAndAdminSeeder`, lalu data dummy (development saja).
-- Kredensial admin dari `.env`: `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Kalau `ADMIN_PASSWORD` kosong, seeder gagal dengan pesan jelas (tidak ada password default di kode).
-- `.exe` NativePHP: migration jalan otomatis, seeder **tidak** → `NativeAppServiceProvider::boot()` memanggil `RolesAndAdminSeeder` setiap app menyala. Isi `ADMIN_*` di `.env` sebelum `php artisan native:build`.
-- Di Katalog tool, izin `users.manage` diperlukan untuk menambah host atau mengubah statusnya. `TargetScope` memeriksa entri aktif di database setiap kali memeriksa URL.
+- Kredensial admin dari `.env`: `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Di mode web, kalau `ADMIN_PASSWORD` kosong, seeder gagal dengan pesan jelas (tidak ada password default di kode).
+- `.exe` NativePHP: migration jalan otomatis, seeder **tidak** → `NativeAppServiceProvider::boot()` memanggil `RolesAndAdminSeeder` setiap app menyala. Mode desktop adalah aplikasi single-user: tidak ada akun Admin yang dibuat (`ADMIN_PASSWORD` boleh kosong), `AutoLoginDesktopUser` masuk sebagai **Pengguna Lokal** (`local@jejaksa.app`, role `client`), dan kontrol lokal (Pengaturan LLM, katalog tool, whitelist host, serta konfirmasi kepemilikan target) tersedia lewat workspace desktop. Portal Admin Filament `/admin/login` hanya untuk mode web.
+- Di Katalog tool, izin `users.manage` (web) atau `chat.use` di mode desktop diperlukan untuk menambah host atau mengubah statusnya. `TargetScope` memeriksa entri aktif di database setiap kali memeriksa URL.
 
 ## Pembagian kerja
 

@@ -66,8 +66,8 @@ curl -X POST http://localhost:8000/api/chat-ai \
 Isi `.env` (nilai Senopati sama dengan default di `config/llm.php`; key diminta langsung ke Kamal, jangan di-commit):
 
 ```
-LLM_BASE_URL=https://senopati.its.ac.id/llm-gateway/v1
-LLM_MODEL=qwen3:14b
+LLM_BASE_URL=https://senopati.lab-alpro.com/llm-gateway/v1
+LLM_MODEL=qwen3.5:35b
 LLM_API_KEY=isi-key-asli
 ```
 

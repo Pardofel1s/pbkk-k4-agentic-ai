@@ -60,14 +60,14 @@ class LlmSettings extends Page
                     ->schema([
                         TextInput::make('base_url')
                             ->label('Base URL gateway AI')
-                            ->placeholder('https://senopati.its.ac.id/llm-gateway/v1')
+                            ->placeholder('https://senopati.lab-alpro.com/llm-gateway/v1')
                             ->required()
                             ->url()
                             ->rules(['url:http,https'])
                             ->maxLength(255),
                         TextInput::make('model')
                             ->label('Model utama')
-                            ->placeholder('qwen3:14b')
+                            ->placeholder('qwen3.5:35b')
                             ->required()
                             ->maxLength(120),
                         TextInput::make('api_key')

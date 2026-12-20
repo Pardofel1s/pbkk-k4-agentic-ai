@@ -92,6 +92,8 @@ return [
         'node_modules',
         'public/hot',
         '*/tests',
+        // Cache build-time tidak boleh ikut ke bundle: path storage/config bisa menunjuk mesin build.
+        'bootstrap/cache/*.php',
     ],
 
     /**

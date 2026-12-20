@@ -23,13 +23,18 @@ class TargetHostCheck
         }
 
         $allowedHost = AllowedHost::query()->where('host', $host)->first();
+        $desktop = (bool) config('nativephp-internal.running', false);
 
         if ($allowedHost === null) {
-            return "Host {$host} belum ada di whitelist. Minta Admin menambahkannya dulu.";
+            return $desktop
+                ? "Host {$host} belum ada di whitelist. Centang konfirmasi kepemilikan saat menyimpan target untuk mengaktifkannya."
+                : "Host {$host} belum ada di whitelist. Minta Admin menambahkannya dulu.";
         }
 
         if (! $allowedHost->is_active) {
-            return "Host {$host} ada di whitelist tetapi sedang dinonaktifkan Admin. Minta Admin mengaktifkannya dulu.";
+            return $desktop
+                ? "Host {$host} ada di whitelist tetapi sedang dinonaktifkan. Aktifkan kembali di halaman Pengaturan."
+                : "Host {$host} ada di whitelist tetapi sedang dinonaktifkan Admin. Minta Admin mengaktifkannya dulu.";
         }
 
         return null;

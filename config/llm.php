@@ -5,8 +5,8 @@ return [
     /*
     | OpenAI-compatible Senopati endpoint used by the chat client.
     */
-    'base_url' => env('LLM_BASE_URL', 'https://senopati.its.ac.id/llm-gateway/v1'),
-    'model' => env('LLM_MODEL', 'qwen3:14b'),
+    'base_url' => env('LLM_BASE_URL', 'https://senopati.lab-alpro.com/llm-gateway/v1'),
+    'model' => env('LLM_MODEL', 'qwen3.5:35b'),
     'api_key' => env('LLM_API_KEY'),
     'timeout' => (int) env('LLM_TIMEOUT', 120),
 

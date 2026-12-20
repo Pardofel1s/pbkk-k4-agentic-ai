@@ -45,11 +45,11 @@
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div class="field sm:col-span-2">
                         <label for="llm-base-url">Base URL gateway AI</label>
-                        <input id="llm-base-url" type="url" class="mono" wire:model="llmForm.base_url" required placeholder="https://senopati.its.ac.id/llm-gateway/v1">
+                        <input id="llm-base-url" type="url" class="mono" wire:model="llmForm.base_url" required placeholder="https://senopati.lab-alpro.com/llm-gateway/v1">
                     </div>
                     <div class="field">
                         <label for="llm-model">Model utama</label>
-                        <input id="llm-model" type="text" class="mono" wire:model="llmForm.model" required maxlength="120" placeholder="qwen3:14b">
+                        <input id="llm-model" type="text" class="mono" wire:model="llmForm.model" required maxlength="120" placeholder="qwen3.5:35b">
                     </div>
                     <div class="field">
                         <label for="llm-api-key">API key</label>

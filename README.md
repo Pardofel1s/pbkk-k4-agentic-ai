@@ -26,7 +26,7 @@ Menu menyesuaikan izin. Client bisa membuka katalog tool, profil, dan hasil peng
 
 Titik implementasi: `resources/views/livewire/pages/workspace.blade.php` (komponen Volt), `resources/views/jejaksa/`, `app/Actions/` (`StartScan`, `GenerateReport`, `AnalyzeReport`, `CreateTarget`, `VerifyTarget`, `IssueCertificate`), `app/Jobs/RunScan.php`, `app/Services/Scan/FindingRules.php`. Test: `tests/Feature/JejaksaWorkspaceTest.php`, `tests/Feature/Scans/ScanEngineTest.php`.
 
-Tipografi Plus Jakarta Sans variable disertakan lokal melalui Vite; lisensi ada di `public/fonts/plus-jakarta-sans/OFL.txt`. Window NativePHP dikonfigurasi menjadi **Jejaksa**, 1440×900 (minimum 1024×768), dilengkapi System Tray (`MenuBar`) untuk membuka Portal Client, Asisten AI, dan login Admin, serta notifikasi native OS saat scan atau balasan asisten selesai. Pengujian binary Windows `.exe` di laptop kedua masih diperlukan.
+Tipografi Plus Jakarta Sans variable disertakan lokal melalui Vite; lisensi ada di `public/fonts/plus-jakarta-sans/OFL.txt`. Window NativePHP dikonfigurasi menjadi **Jejaksa**, 1440×900 (minimum 1024×768), dilengkapi System Tray (`MenuBar`) untuk membuka Portal Utama, Asisten AI, dan Pengaturan & Personalisasi, serta notifikasi native OS saat scan atau balasan asisten selesai. Di mode desktop, aplikasi langsung masuk sebagai **Pengguna Lokal** (single-user) dengan kontrol lokal untuk pengaturan LLM, katalog tool, whitelist host, dan konfirmasi kepemilikan target; Portal Admin Filament (`/admin/login`) hanya tersedia di mode web. Pengujian binary Windows `.exe` di laptop kedua masih diperlukan.
 
 ### Mesin scan
 
@@ -142,9 +142,9 @@ Sisi integrasi LLM (area BE-2)
 Konfigurasi provider, timeout, system prompt DAST, tool, dan allowlist berada di `config/llm.php`. Contoh `.env` lokal berikut tidak berisi key asli.
 
 ```dotenv
-# Senopati AI ITS, dipakai sebagai fallback.
-LLM_BASE_URL=https://senopati.its.ac.id/llm-gateway/v1
-LLM_MODEL=qwen3:14b
+# Gateway Senopati, dipakai sebagai fallback.
+LLM_BASE_URL=https://senopati.lab-alpro.com/llm-gateway/v1
+LLM_MODEL=qwen3.5:35b
 LLM_API_KEY=
 LLM_TIMEOUT=120
 
@@ -160,7 +160,7 @@ Isi `LLM_API_KEY` dari key kelompok melalui jalur pribadi. Key dikirim sebagai B
 
 Gunakan `OLLAMA_ENABLED=false` untuk menghubungi Senopati langsung. Pertahankan `LLM_BASE_URL` sebagai endpoint Senopati saat mengaktifkan fallback. Setelah mengubah `.env`, jalankan `php artisan config:clear` dan **restart worker queue** (worker hanya membaca `.env` saat dinyalakan; `/api/chat-ai` langsung membaca nilai baru).
 
-Catatan gateway: endpoint `senopati.its.ac.id` sempat down (HTTP 504). Gateway Senopati alternatif yang dipakai saat pengujian adalah `https://senopati.lab-alpro.com/llm-gateway/v1` dengan key yang sama. Daftar model yang tersedia bisa dilihat lewat `GET {LLM_BASE_URL}/models`.
+Catatan gateway: endpoint lama `senopati.its.ac.id` sempat down (HTTP 504), sehingga default kini memakai `https://senopati.lab-alpro.com/llm-gateway/v1` dengan model `qwen3.5:35b` dan key yang sama. Daftar model yang tersedia bisa dilihat lewat `GET {LLM_BASE_URL}/models`. `OLLAMA_MODEL=qwen3:14b` tetap dipertahankan sebagai cadangan lokal.
 
 Variabel lain yang relevan:
 
@@ -173,7 +173,7 @@ DEBUGBAR_ENABLED=false
 
 Admin mengelola izin host di Portal Admin (`/admin`) → **Whitelist host**. Masukkan nama host atau alamat IP saja. Setiap subdomain didaftarkan sendiri. Nonaktifkan entri untuk mencabut izin. Daftar aktif tersedia di **Pengaturan**.
 
-Untuk instalasi web yang sudah ada, jalankan `php artisan migrate` lalu `php artisan db:seed --class=RolesAndAdminSeeder` agar daftar dari `LLM_TOOL_ALLOWED_HOSTS` diimpor. NativePHP menjalankan seeder tersebut saat dibuka. Seeder hanya menambahkan host yang belum terdaftar dan mempertahankan status setiap entri. Untuk merilis pembaruan desktop pada instalasi lama, naikkan `NATIVEPHP_APP_VERSION` agar migrasi SQLite dijalankan.
+Untuk instalasi web yang sudah ada, jalankan `php artisan migrate` lalu `php artisan db:seed --class=RolesAndAdminSeeder` agar daftar dari `LLM_TOOL_ALLOWED_HOSTS` diimpor (di web, `ADMIN_PASSWORD` wajib diisi di `.env`). NativePHP menjalankan seeder tersebut saat dibuka; di desktop tidak ada akun Admin dan `ADMIN_PASSWORD` boleh kosong. Seeder hanya menambahkan host yang belum terdaftar dan mempertahankan status setiap entri. Untuk merilis pembaruan desktop pada instalasi lama, naikkan `NATIVEPHP_APP_VERSION` agar migrasi SQLite dijalankan.
 
 Beberapa model qwen3 di gateway kadang menyelipkan "proses berpikir" di dalam `content` yang diakhiri `</think>`. `ChatResponse::fromArray()` membuang semua teks sampai `</think>` terakhir, jadi jawaban yang disimpan dan ditampilkan bersih. Batasan: potongan live di `/api/chat-ai/stream` belum difilter.
 
@@ -324,7 +324,7 @@ Pembagian peran, kepemilikan area kode, dan kontribusi nyata tiap anggota Kelomp
    | `composer test` | Semua test; membutuhkan build frontend untuk tes tampilan |
    | `vendor/bin/pint` | Rapikan kode ke PSR-12 |
 
-**Portal Admin.** Buka `/admin/login` dan masuk dengan akun Admin. Isinya dashboard angka gabungan (pengguna, target, scan, temuan terbuka, scan per hari, temuan per tingkat bahaya, pemakaian dan kegagalan tool), katalog tool (nyala/mati), whitelist host, dan daftar pengguna (lihat dan hapus akun). Akses memakai izin `users.manage`, jadi Client ditolak (403). Login Admin dan Client terpisah: akun Admin ditolak di `/login`, dan Admin yang membuka halaman Client diarahkan ke `/admin`. Di aplikasi desktop tidak ada address bar: pakai menu **Jejaksa → Masuk Admin**. Setelah `composer install` atau update Filament, jalankan `php artisan filament:upgrade` bila aset Filament belum muncul.
+**Portal Admin.** Buka `/admin/login` dan masuk dengan akun Admin. Isinya dashboard angka gabungan (pengguna, target, scan, temuan terbuka, scan per hari, temuan per tingkat bahaya, pemakaian dan kegagalan tool), katalog tool (nyala/mati), whitelist host, dan daftar pengguna (lihat dan hapus akun). Akses memakai izin `users.manage`, jadi Client ditolak (403). Login Admin dan Client terpisah: akun Admin ditolak di `/login`, dan Admin yang membuka halaman Client diarahkan ke `/admin`. Portal Admin hanya ada di mode web; aplikasi desktop tidak menampilkan menu Masuk Admin karena berjalan sebagai Pengguna Lokal dengan kontrol lokal di **Pengaturan & Personalisasi** (lihat [docs/rbac.md](docs/rbac.md)). Setelah `composer install` atau update Filament, jalankan `php artisan filament:upgrade` bila aset Filament belum muncul.
 
 **Scan dan agent berjalan di queue.** Kalau tidak memakai `composer run dev`, jalankan dua terminal: `php artisan serve` dan `php artisan queue:work`. Tanpa worker, scan tertahan di status *Antrean* dan agent tidak pernah menjawab.
 
